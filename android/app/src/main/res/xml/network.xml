@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya boleh tersambung ke Claude. Alamat lain, termasuk statistik library, ditolak karena tidak ada sertifikat yang dipercaya. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"><trust-anchors /></base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.anthropic.com</domain>
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </domain-config>
+</network-security-config>

@@ -173,7 +173,7 @@ class TrackerService : LifecycleService() {
 
     private fun listen() {
         when {
-            ListenService.running -> notice("Langsung bicara saja")
+            ListenService.running -> { notice("Silakan bicara"); ListenService.instance?.summon() }
             !VoiceStore.load(this).ready -> notice("Rekam suaramu dulu")
             else -> { notice("Mulai mendengarkan"); if (!ListenService.start(this)) notice("Mulai dari aplikasi") }
         }

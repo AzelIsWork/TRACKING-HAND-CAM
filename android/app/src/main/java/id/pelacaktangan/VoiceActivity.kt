@@ -9,7 +9,9 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import android.text.InputType
 import android.util.Log
+import android.widget.EditText
 import java.util.concurrent.Executors
 
 /** Menyalakan asisten suara, merekam contoh suara pemilik, dan mencobanya. */
@@ -25,7 +27,7 @@ class VoiceActivity : Screen() {
         val book = VoiceStore.load(this); val mic = ok(Manifest.permission.RECORD_AUDIO); val people = ok(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
         val control = ControlService.instance != null; val awake = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         text("Perintah suara", 32f, INK, true)
-        text("Asisten mendengarkan terus, juga saat layar mati, dan hanya menurut pada suaramu. Semuanya diproses di HP, tanpa internet.", 15f, MUTED, top = 6)
+        text("Asisten mendengarkan terus, juga saat layar mati, dan hanya menurut pada suaramu. Panggil “Insan” dulu, lalu perintahnya. Suaramu diproses di HP.", 15f, MUTED, top = 6)
 
         text("Persiapan", 20f, INK, true, top = 26)
         step("Izin mikrofon", if (mic) "Sudah diizinkan" else "Untuk mendengar perintahmu", mic, "Izinkan") { ask("mic", Manifest.permission.RECORD_AUDIO) }
@@ -39,9 +41,16 @@ class VoiceActivity : Screen() {
         else if (mic && book.ready && control) button("Mulai mendengarkan", true) { ListenService.start(this); list.postDelayed({ build() }, 500) }
         text(if (run) "Sedang mendengarkan. Saat layar ini terbuka mikrofonnya istirahat, jadi keluar dulu lalu bicara." else if (book.ready && control && mic) "Pertama kali butuh sekitar satu menit untuk menyiapkan model." else "Selesaikan persiapan di atas dulu.", 14f, MUTED, top = 8)
 
+        text("Otak AI", 20f, INK, true, top = 28)
+        val ai = Secret.has(this)
+        step("Kunci AI Claude", if (ai) "Terpasang" else "Supaya Insan paham semua perintah dan bisa diajak ngobrol", ai, "Pasang") { askKey() }
+        text("Perintah dasar tetap jalan tanpa internet. Selain itu, tulisan perintahmu (bukan rekaman suara) dikirim ke Anthropic. Kalau perintahnya perlu melihat layar, tulisan di layar saat itu ikut dikirim. Aplikasi bank, dompet digital, dan kolom sandi tidak dibaca. Pemakaian dibayar dari saldo akunmu.", 14f, MUTED, top = 8)
+        if (ai) { button("Ganti kunci AI") { askKey() }; button("Hapus kunci AI") { confirm("Hapus kunci AI dari HP ini?") { Secret.set(this, null); build() } } }
+
         text("Contoh perintah", 20f, INK, true, top = 28)
-        row("Buka WhatsApp", "Aplikasi apa pun"); row("Telepon Munawir di WhatsApp", "Nama kontak"); row("Telepon Ibu", "Telepon biasa")
-        row("Kembali, layar utama", "Navigasi"); row("Geser ke atas / bawah", "Gulir"); row("Putar musik, lagu berikutnya", "Musik"); row("Besarkan / kecilkan suara", "Volume"); row("Asisten berhenti", "Berhenti")
+        row("Insan, buka WhatsApp", "Aplikasi apa pun"); row("Insan, telepon Munawir di WhatsApp", "Nama kontak"); row("Insan, pasang alarm jam lima pagi", "Alarm dan timer"); row("Insan, nyalakan senter", "Senter, tangkap layar, kunci layar")
+        row("Kembali, layar utama", "Navigasi"); row("Geser ke atas / bawah", "Gulir"); row("Putar musik, lagu berikutnya", "Musik"); row("Besarkan / kecilkan suara", "Volume"); row("Insan, kirim pesan ke Ibu…", "Perlu AI"); row("Insan, ceritakan…", "Ngobrol, perlu AI"); row("Insan, berhenti mendengarkan", "Mematikan")
+        text("Gelembung di layar menunjukkan getaran suaramu dan kata yang terdengar. Ketuk untuk memanggil tanpa “Insan” atau untuk membatalkan; geser untuk memindahkan. Sebelum mengirim pesan atau menekan tombol penting, Insan bertanya dulu.", 14f, MUTED, top = 8)
         text("Sebelum menelepon, asisten menyebut namanya lalu menunggu sebentar. Bicara apa saja untuk membatalkan.", 14f, MUTED, top = 8)
 
         if (book.ready) {
@@ -54,6 +63,26 @@ class VoiceActivity : Screen() {
         }
         text("Kalau layarmu memakai PIN atau pola, asisten menyalakan layar tetapi kamu tetap harus membukanya. Ini aturan Android.", 14f, MUTED, top = 24)
         text("Pengenal suara ini penyaring, bukan pengganti kunci layar. Rekaman suaramu yang diputar ulang bisa saja lolos.", 14f, MUTED, top = 8)
+    }
+
+    private fun askKey() {
+        val field = EditText(this).apply { hint = "sk-ant-…"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setPadding(dp(20), dp(16), dp(20), dp(16)) }
+        val d = AlertDialog.Builder(this).setTitle("Kunci AI Claude").setMessage("1. Ketuk “Buka situs”, lalu daftar atau masuk.\n2. Isi saldo di menu Billing.\n3. Buat kunci di menu API Keys, lalu salin.\n4. Tempel di sini.\n\nKunci disimpan terenkripsi di HP ini saja. Jangan bagikan ke siapa pun.")
+            .setView(field).setPositiveButton("Simpan", null).setNegativeButton("Batal", null).setNeutralButton("Buka situs", null).show()
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.claude.com/settings/keys"))) } }
+        val save = d.getButton(AlertDialog.BUTTON_POSITIVE)
+        save.setOnClickListener {
+            val k = field.text.toString().filterNot { it.isWhitespace() }
+            if (!k.startsWith("sk-ant-") || k.startsWith("sk-ant-admin")) { field.error = "Kunci API biasanya diawali sk-ant-api"; return@setOnClickListener }
+            save.isEnabled = false; save.text = "Memeriksa…"
+            Thread {
+                val wrong = try { Brain({ k }) { _, _ -> Outcome("") }.check(); null } catch (e: Exception) { if (e is BrainError) e.message else "Gagal memeriksa kunci" }
+                runOnUiThread {
+                    if (isFinishing || !d.isShowing) return@runOnUiThread
+                    if (wrong == null) { Secret.set(this, k); d.dismiss(); build() } else { save.isEnabled = true; save.text = "Simpan"; field.error = wrong }
+                }
+            }.start()
+        }
     }
 
     private fun ask(key: String, vararg p: String) {
@@ -94,9 +123,9 @@ class VoiceActivity : Screen() {
                 ui(id) {
                     show("Coba bicara", "Ucapkan perintah setelah bergetar")
                     listen(id, book) { h, engine ->
-                        val w = h?.text?.let(brain::understand)
+                        val order = h?.text?.let { Wake.after(it) ?: it }; val w = order?.let(brain::understand); val clock = order?.let { Clock.parse(it.lowercase(), 12) }
                         ui(id) {
-                            show(if (h == null) "Tidak terdengar" else if (!h.owner) "Bukan suaramu" else describe(w),
+                            show(if (h == null) "Tidak terdengar" else if (!h.owner) "Bukan suaramu" else if (clock is Clock.Alarm) "Alarm jam ${clock.label}" else if (clock is Clock.Timer) "Timer ${clock.seconds} detik" else describe(w),
                                 if (h == null) "Coba lebih dekat ke mikrofon." else (h.text?.let { "Terdengar: “${it.lowercase()}”\n" } ?: "") + "Kecocokan suara %.2f (minimal %.2f)\nWaktu berpikir %.1f detik".format(h.score, book.limit, h.lateMs / 1000f))
                             dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                                 visibility = if (h != null && !h.owner) android.view.View.VISIBLE else android.view.View.GONE
@@ -122,7 +151,7 @@ class VoiceActivity : Screen() {
     private fun pickLevel() { AlertDialog.Builder(this).setTitle("Ketelitian").setItems(LEVELS.map { "${it.first}: ${it.third}" }.toTypedArray()) { _, i -> VoiceStore.setLimit(this, LEVELS[i].second); build() }.show() }
 
     private fun describe(w: Wish?) = when (w) {
-        null -> "Bukan perintah"
+        null -> if (Secret.has(this)) "Akan ditanyakan ke AI" else "Perlu kunci AI"
         is Wish.Open -> "Buka ${w.app.label}"
         is Wish.Call -> "Telepon ${w.person.name}" + if (w.whatsapp) " di WhatsApp" else ""
         is Wish.Do -> w.action.phrases[0].replaceFirstChar { it.uppercase() }
@@ -170,7 +199,7 @@ class VoiceActivity : Screen() {
 
     private companion object {
         val LEVELS = listOf(Triple("Longgar", VoiceBook.LOOSE, "jarang menolakmu"), Triple("Normal", VoiceBook.NORMAL, "seimbang"), Triple("Ketat", VoiceBook.STRICT, "jarang menerima orang lain"))
-        val SENTENCES = listOf("Buka WhatsApp", "Tolong buka kamera", "Telepon Ibu di WhatsApp", "Putar musik kesukaan saya", "Kembali ke layar utama", "Geser ke atas sedikit lagi",
+        val SENTENCES = listOf("Insan, buka WhatsApp", "Insan, tolong buka kamera", "Telepon Ibu di WhatsApp", "Putar musik kesukaan saya", "Kembali ke layar utama", "Geser ke atas sedikit lagi",
             "Buka Instagram sekarang", "Lagu berikutnya", "Besok pagi saya mau pergi ke kampus", "Selamat pagi, apa kabar hari ini")
     }
 }

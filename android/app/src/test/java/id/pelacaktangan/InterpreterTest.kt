@@ -19,6 +19,11 @@ class InterpreterTest {
         assertEquals("wa:Munawir Abdi", say("telepon Munawir Abdi di WhatsApp")); assertEquals("wa:Munawir Abdi", say("telepon munawir di whatsapp")); assertEquals("tel:Ibu", say("telepon ibu"))
         assertEquals("HOME", say("layar utama")); assertEquals("BACK", say("kembali")); assertEquals("STOP", say("asisten berhenti")); assertEquals("LOUDER", say("besarkan suara")); assertEquals("QUIETER", say("kecilkan suara"))
     }
+    @Test fun newCommands() {
+        assertEquals("LIGHT_ON", say("nyalakan center")); assertEquals("LIGHT_OFF", say("matikan senter")); assertEquals("SCREENSHOT", say("tangkap layar")); assertEquals("LOCK", say("kunci layar")); assertEquals("NOTIFICATIONS", say("buka notifikasi"))
+    }
+    /** Perintah majemuk harus sampai ke AI, bukan dikerjakan separuh. */
+    @Test fun longerOrdersGoToAi() { for (s in listOf("buka instagram lalu cari kucing", "kirim pesan ke ibu di whatsapp saya pulang terlambat", "putar lagu bunda di youtube", "siapa presiden pertama indonesia", "ceritakan lelucon dong", "cari resep nasi goreng di youtube", "apa kabar")) assertNull(s + say(s), say(s)) }
     @Test fun misheardWhatsappStillWorks() { assertEquals("wa:Munawir Abdi", say("TELEPON MUNAWIR ABDI DIUH HATSAB")); assertEquals("wa:Ibu", say("TELEPON IBU DI HATSAB")) }
     @Test fun asksWhenSeveralPeopleMatch() { assertEquals("?[Siti Aminah, Siti Nurhaliza]", say("telepon siti")); assertEquals("wa:Siti Aminah", say("telepon siti aminah di whatsapp")) }
     @Test fun unknownNamesAreNotGuessed() { for (s in listOf("telepon joko widodo", "telepon joko di whatsapp", "buka lazada", "buka", "telepon", "", "telepon di whatsapp")) assertNull(s, say(s)) }

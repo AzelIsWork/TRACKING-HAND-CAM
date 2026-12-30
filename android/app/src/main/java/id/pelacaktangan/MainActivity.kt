@@ -23,7 +23,7 @@ class MainActivity : Screen() {
     override fun build() {
         list.removeAllViews()
         text("Asisten Gestur", 32f, INK, true)
-        text("Kendalikan HP dengan tangan lewat kamera depan. Gambar kamera diproses di HP dan aplikasi ini tidak punya akses internet.", 15f, MUTED, top = 6)
+        text("Kendalikan HP dengan tangan lewat kamera depan. Gambar kamera diproses di HP dan tidak pernah dikirim.", 15f, MUTED, top = 6)
 
         val cam = cameraOk(); val ctl = controlOk(); val run = TrackerService.running
         text("Persiapan", 20f, INK, true, top = 26)
@@ -49,7 +49,7 @@ class MainActivity : Screen() {
         text(if (run) "Asisten berjalan. Tahan telapak terbuka 1 detik di depan kamera untuk mengaktifkannya." else if (cam && ctl) "Setelah mulai, jendela kecil muncul di pojok layar." else "Selesaikan persiapan di atas dulu.", 14f, MUTED, top = 8)
 
         text("Perintah suara", 20f, INK, true, top = 28)
-        text(if (ListenService.running) "Sedang mendengarkan, juga saat layar mati. Langsung bicara saja." else "Buka aplikasi dan menelepon cukup dengan bicara, juga saat layar mati. Bisa dipakai tanpa kamera.", 15f, MUTED, top = 4)
+        text(if (ListenService.running) "Sedang mendengarkan, juga saat layar mati. Awali dengan “Insan”." else "Buka aplikasi dan menelepon cukup dengan bicara, juga saat layar mati. Bisa dipakai tanpa kamera.", 15f, MUTED, top = 4)
         button("Buka perintah suara", !ListenService.running) { startActivity(Intent(this, VoiceActivity::class.java)) }
 
         text("Gestur utama", 20f, INK, true, top = 28)

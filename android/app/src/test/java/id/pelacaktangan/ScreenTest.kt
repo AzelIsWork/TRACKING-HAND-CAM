@@ -62,4 +62,14 @@ class ScreenTest {
         }
         v.performClick(); assertEquals(1, taps)
     }
+
+    @Test fun bubble() {
+        val c = RuntimeEnvironment.getApplication(); var taps = 0
+        val v = BubbleView(c, { taps++ }, {}) { _, _ -> }
+        for (x in listOf(.1f, .4f, .8f, 1f, .6f, .3f, .15f)) v.level(x)
+        for ((n, m, t) in listOf(Triple("diam", Mood.IDLE, ""), Triple("dengar", Mood.HEAR, "insan telepon munawir abdi di whatsapp"), Triple("pikir", Mood.THINK, "ceritakan lelucon"), Triple("bicara", Mood.SPEAK, "Kirim ke Munawir Abdi: saya terlambat. Kirim?"), Triple("tolak", Mood.DENY, "Kecocokan 0.03, minimal 0.10"))) {
+            v.show(m, t); layout(v, 0, 0); save(v, "gelembung_$n")
+        }
+        v.performClick(); assertEquals(1, taps); assertTrue(v.width > v.height * 3)
+    }
 }

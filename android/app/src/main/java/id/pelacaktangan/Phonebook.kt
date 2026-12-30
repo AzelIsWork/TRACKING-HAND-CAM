@@ -9,7 +9,7 @@ import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Data
 
-/** Aplikasi dan kontak yang ada di HP. Semuanya hanya dibaca di sini, tidak dikirim ke mana pun. */
+/** Aplikasi dan kontak yang ada di HP. Daftarnya hanya dibaca di sini, tidak dikirim ke mana pun. */
 object Phonebook {
     private const val CALL = "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
     private const val CALL_BUSINESS = "vnd.android.cursor.item/vnd.com.whatsapp.w4b.voip.call"
@@ -28,9 +28,9 @@ object Phonebook {
                 val name = q.getString(1)?.trim().orEmpty(); if (name.isEmpty()) continue
                 val old = found[name.lowercase()]; val type = q.getString(2)
                 found[name.lowercase()] = when (type) {
-                    Phone.CONTENT_ITEM_TYPE -> Person(old?.name ?: name, old?.whatsapp, old?.phone ?: q.getString(3), old?.whatsappPkg ?: "com.whatsapp")
+                    Phone.CONTENT_ITEM_TYPE -> Person(old?.name ?: name, old?.whatsapp, old?.phone ?: q.getString(3), old?.whatsappPkg ?: "com.whatsapp", old?.jid)
                     else -> if (old?.whatsapp != null && (type != CALL || old.whatsappPkg == "com.whatsapp")) old
-                        else Person(old?.name ?: name, q.getLong(0), old?.phone, if (type == CALL) "com.whatsapp" else "com.whatsapp.w4b")
+                        else Person(old?.name ?: name, q.getLong(0), old?.phone, if (type == CALL) "com.whatsapp" else "com.whatsapp.w4b", q.getString(3))
                 }
             }
         }

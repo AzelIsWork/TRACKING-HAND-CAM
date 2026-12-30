@@ -26,14 +26,37 @@ class ControlService : AccessibilityService() {
     private val dragger = Dragger({ g, cb -> dispatchGesture(g, cb, null) }, { screen() })
     private lateinit var miniParams: LayoutParams
 
-    override fun onServiceConnected() { instance = this; if (TrackerService.running) showOverlay() }
+    val reader by lazy { ScreenReader(this) { x, y -> stroke(x, y, ms = 60) } }
+    private var bubble: BubbleView? = null
+    private lateinit var bubbleParams: LayoutParams
+
+    override fun onServiceConnected() { instance = this; if (TrackerService.running) showOverlay(); if (ListenService.running) showBubble() }
+
+    fun showBubble() {
+        if (bubble != null) return
+        val s = screen(); val d = resources.displayMetrics.density
+        bubbleParams = LayoutParams(-2, -2, LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START; val at = Prefs.bubble(this@ControlService); x = at?.x ?: (8 * d).toInt(); y = at?.y ?: (s.y * .62f).toInt()
+        }
+        val b = BubbleView(this, { ListenService.instance?.onBubbleTap() }, { Prefs.setBubble(this, bubbleParams.x, bubbleParams.y) }) { dx, dy -> moveBubble(dx, dy) }
+        wm.addView(b, bubbleParams); bubble = b
+    }
+    private fun moveBubble(dx: Float, dy: Float) {
+        val b = bubble ?: return; val s = screen()
+        bubbleParams.x = (bubbleParams.x + dx.toInt()).coerceIn(0, maxOf(0, s.x - b.width)); bubbleParams.y = (bubbleParams.y + dy.toInt()).coerceIn(0, maxOf(0, s.y - b.height))
+        wm.updateViewLayout(b, bubbleParams)
+    }
+    fun hideBubble() { bubble?.let { wm.removeView(it) }; bubble = null }
+    fun bubble(m: Mood, text: String) { bubble?.show(m, text) }
+    /** Boleh dari thread mana pun. */
+    fun level(v: Float) { bubble?.level(v) }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean { shutdown(); return super.onUnbind(intent) }
     override fun onDestroy() { shutdown(); super.onDestroy() }
     private fun shutdown() {
-        hideOverlay()
+        hideOverlay(); hideBubble()
         if (instance === this) { instance = null; stopService(Intent(this, TrackerService::class.java)) }
     }
 
@@ -63,7 +86,7 @@ class ControlService : AccessibilityService() {
 
     /** Setelah layar diputar, jendela kecil tidak boleh tertinggal di luar layar. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig); mini?.post { moveMini(0f, 0f) }
+        super.onConfigurationChanged(newConfig); mini?.post { moveMini(0f, 0f) }; bubble?.post { moveBubble(0f, 0f) }
     }
 
     /** Lepaskan benda yang sedang dibawa, misalnya saat asisten dijeda atau kamera berhenti. */

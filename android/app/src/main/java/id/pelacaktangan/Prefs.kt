@@ -10,6 +10,9 @@ object Prefs {
     fun app(c: Context, slot: Int): String? = p(c).getString("app$slot", null)
     fun setApp(c: Context, slot: Int, pkg: String?) = p(c).edit().putString("app$slot", pkg).apply()
 
+    fun bubble(c: Context) = p(c).run { if (contains("gx")) android.graphics.Point(getInt("gx", 0), getInt("gy", 0)) else null }
+    fun setBubble(c: Context, x: Int, y: Int) = p(c).edit().putInt("gx", x).putInt("gy", y).apply()
+
     fun voiceLimit(c: Context) = p(c).getFloat("suara", VoiceBook.NORMAL)
     fun setVoiceLimit(c: Context, v: Float) = p(c).edit().putFloat("suara", v).apply()
 

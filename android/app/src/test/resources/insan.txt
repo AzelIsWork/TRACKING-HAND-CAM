@@ -1,0 +1,84 @@
++batal|BA TEL
++batal|BAT
++batal|BAT
++insan apa kabar|INSAN AB
++insan apa kabar|PINGSAN APA KABAR
++insan apa kabar|TIM SAN APA KABAR
++insan bangunkan saya jam setengah enam|IMSON BANGUNKAN SAYA JAM SETENGAH ENAM
++insan bangunkan saya jam setengah enam|INSAN BANGUNKAN SAYA JAM SETENGAH ENAM
++insan bangunkan saya jam setengah enam|INSENT BANGUNKAN SAYA JAM SETENGAH ENAM
++insan buka instagram|IM BUKA IAN STA GRAM
++insan buka instagram|INSAN BUKA INSTAGRAM
++insan buka instagram|INSENT BUKA INSTAGRAM
++insan buka watsap|IMSON BUKA  WHATSAPP
++insan buka watsap|INSAN BUKA WHATSAPP
++insan buka watsap|INSAN BUKA WHATSAPP
++insan cari resep nasi goreng di yutub|INGSANG CARI RESEP SI GORENG DI YOUTUBE
++insan cari resep nasi goreng di yutub|INSANG CARI RESEP NASI GORENG DI YOUTUBE
++insan cari resep nasi goreng di yutub|INSANG CARI RESEP NASI GORENG DI YOUTUBE
++insan ceritakan lelucon dong|INSAN CERITAKAN LELUCONDONG
++insan ceritakan lelucon dong|INSAN CERITAKAN LELUCONDONG
++insan ceritakan lelucon dong|INSENT CERITAKAN LULU CONDONG
++insan kirim pesan ke ibu di watsap saya pulang terlambat|IMSAND KIRIMPOSANCA IBU DI WHATSAPP SAYA PULANG TERLAMBAT
++insan kirim pesan ke ibu di watsap saya pulang terlambat|INSAM KIRIM PESAN KE IBU DI WHATSAPP SAYA PULANG TERLAMBAT
++insan kirim pesan ke ibu di watsap saya pulang terlambat|INSAN KIRIM PESAN KE IBU DI WHATSAPP SAYA PULANG TERLAMBAT
++insan nyalakan senter|IN LA KAN CENTER
++insan nyalakan senter|INSYA NYALAKAN CENTER
++insan nyalakan senter|KIMSEN NYALAKAN CENTER
++insan pasang alarm jam lima pagi|IL PASANG ALARM JAM LIMA PAGI
++insan pasang alarm jam lima pagi|IMSON PASANG ALARM JAM LIMA PAGI
++insan pasang alarm jam lima pagi|INSAN PASANG ALARM JAM LIMA PAGI
++insan pasang alarm jam tujuh lewat lima belas malam|INSAN PASANG ALARM JAM TUJUH LIMA BELAS MALAM
++insan pasang alarm jam tujuh lewat lima belas malam|INSON PASANG ALARM JAM TUJUH LEWAT LIMA BELAS MALAM
++insan pasang alarm jam tujuh lewat lima belas malam|INSON PASANG ALARM JAM TUJUH LEWAT LIMA BELAS MALAM
++insan setel timer sepuluh menit|IM AN SETEL TEAMER SEPULUH MENIT
++insan setel timer sepuluh menit|IN CAPEL TIMUR SEPULUH MENIT
++insan setel timer sepuluh menit|INSAN SE TELUR SEPULUH MENIT
++insan siapa presiden pertama indonesia|INSAN SIAPA PRESIDEN PERTAMA INDONESIA
++insan siapa presiden pertama indonesia|INSAN SIAPA PRESIDEN PERTAMA INDONESIA
++insan siapa presiden pertama indonesia|INSANG SIAPA PRESIDEN PERTAMA INDONESIA
++insan tangkap layar|IN SENT KA LAYAR
++insan tangkap layar|INSAN TANGKAP LAYAR
++insan tangkap layar|INSANG TANGKAP LAYAR
++insan telepon ibu|INSAN TELEPON IBU
++insan telepon ibu|INSAN TELEPON IBU
++insan telepon ibu|INSON TELEPON IBU
++insan telepon munawir abdi di watsap|IN TAM TELEPON MENGAWIR ABDI DI WHATSAPP
++insan telepon munawir abdi di watsap|INSAN TELEPON MUNAWIR ABDI DI WHATSAPP
++insan telepon munawir abdi di watsap|INSAN TELOPON MUNAWIR ABDI DI WHATSAPP
++insan|IN
++insan|IN
++insan|INSAN
++iya|IA
++iya|IYA
++iya|IYAH
++tidak jadi|TIDAK JADI
++tidak jadi|TIDAK JADI
++tidak jadi|TIDAK JADI
++ya kirim|AKER IN
++ya kirim|SAYA KIRIM
++ya kirim|YA KIRIM
+-besok kita rapat jam tujuh malam|BEK BESOK KITA RAPAT JAM TUJUH MALAM
+-besok kita rapat jam tujuh malam|BESOK KITA RAPAT JAM TUJUH MALAM
+-besok kita rapat jam tujuh malam|BESOK KITA RAPAT JAM TUJUH MALAM
+-buka pintunya dong|BUKA PINTUNYA DONG
+-buka pintunya dong|BUKAN BUKA PINTUNYA DONG
+-buka pintunya dong|BUKAN BUKA PINTUNYA DONG
+-dia insinyur di pabrik itu|BIAR DIA INSINYUR DI PABRIK ITU
+-dia insinyur di pabrik itu|DIA INSINYUR DI PABRIK ITU
+-dia insinyur di pabrik itu|GE INSINYUR DI PABRIK ITU
+-ini sangat bagus sekali|INI SANGAT BAGUS SEKALI
+-ini sangat bagus sekali|INI SANGAT BAGUS SEKALI
+-ini sangat bagus sekali|INI SANGAT BAGUS SEKALI
+-instansi itu tutup hari ini|ANCE INSTANSI ITU TUTUP HARI INI
+-instansi itu tutup hari ini|INSTANSI ITU TUTUP HARI INI
+-instansi itu tutup hari ini|INSTANSI ITU TUTUP HARI INI
+-insya allah saya datang besok|INSYA ALLAH SAYA DATANG BESOK
+-insya allah saya datang besok|INSYA ALLAH SAYA DATANG BESOK
+-insya allah saya datang besok|INSYA ALLAH SAYA DATANG BESOK
+-intan sudah pulang belum|IM SUDAH PULANG BELUM
+-intan sudah pulang belum|IMTON SUDAH PULANG BELUM
+-intan sudah pulang belum|INTAN SUDAH PULANG BELUM
+-manusia adalah insan yang mulia|EMANGUSIA ADALAH INSAN YANG MULIA
+-manusia adalah insan yang mulia|MANUSIA ADALAH INSANNYA MULIA
+-manusia adalah insan yang mulia|ONESIA ADALAH INSAN YANG MULIA

@@ -14,12 +14,22 @@ enum class Action(val reply: String, val command: Command?, vararg val phrases: 
     PREVIOUS("Siap", Command.PrevTrack, "lagu sebelumnya"),
     LOUDER("Siap", Command.Volume(true), "volume naik", "besarkan volume", "besarkan suara"),
     QUIETER("Siap", Command.Volume(false), "volume turun", "kecilkan volume", "kecilkan suara"),
+    RECENTS("Siap", null, "aplikasi terakhir", "tampilkan aplikasi terakhir"),
+    NOTIFICATIONS("Siap", null, "buka notifikasi", "lihat notifikasi"),
+    SCREENSHOT("Siap", null, "tangkap layar", "screenshot"),
+    LOCK("Siap", null, "kunci layar", "matikan layar"),
+    LIGHT_ON("Senter menyala", null, "nyalakan senter", "hidupkan senter"),
+    LIGHT_OFF("Senter mati", null, "matikan senter"),
     STOP("Baik, saya berhenti mendengarkan", null, "asisten berhenti", "berhenti mendengarkan"),
 }
 
 class App(val label: String, val pkg: String)
-/** [whatsapp] = nomor baris kontak WhatsApp, [phone] = nomor telepon biasa. */
-class Person(val name: String, val whatsapp: Long?, val phone: String?, val whatsappPkg: String = "com.whatsapp")
+/** [whatsapp] = nomor baris kontak WhatsApp, [phone] = nomor telepon biasa, [jid] = alamat WhatsApp seperti 62812@s.whatsapp.net. */
+class Person(val name: String, val whatsapp: Long?, val phone: String?, val whatsappPkg: String = "com.whatsapp", val jid: String? = null) {
+    /** Nomor dengan kode negara, tanpa tanda. */
+    val number: String? get() = jid?.takeIf { it.endsWith("@s.whatsapp.net") }?.substringBefore('@')
+        ?: phone?.let { p -> val d = p.filter(Char::isDigit); if (p.trim().startsWith("+")) d else if (d.startsWith("0")) "62" + d.drop(1) else d }?.takeIf { it.length in 8..15 }
+}
 
 sealed interface Wish {
     data class Open(val app: App) : Wish
@@ -73,6 +83,8 @@ class Interpreter(apps: List<App>, people: List<Person>) {
         val (score, first) = top.firstOrNull() ?: return null
         val rivals = top.drop(1).filter { it.first - score < .08f && (first.penalty > 0f || it.second.penalty == 0f) }
         val w = first.wish
+        // "Putar lagu X di YouTube" lebih dari sekadar membuka aplikasi.
+        if (w is Wish.Open && text.lowercase().split(' ').any { it in MORE }) return null
         if (w is Wish.Call) {
             val names = (listOf(w) + rivals.map { it.second.wish }.filterIsInstance<Wish.Call>()).map { it.person }.distinct().map { it.name }
             if (names.size > 1) return Wish.Which(names)
@@ -94,6 +106,13 @@ class Interpreter(apps: List<App>, people: List<Person>) {
     }
 
     companion object {
+        /** Jarak bunyi dua kata yang sudah berupa [key]. */
+        fun apart(a: String, b: String): Float {
+            var prev = FloatArray(b.length + 1) { i -> b.take(i).map(::gone).sum() }
+            for (c in a) { val cur = FloatArray(b.length + 1); cur[0] = prev[0] + gone(c); for (j in 1..b.length) cur[j] = min(prev[j - 1] + swap(c, b[j - 1]), min(prev[j] + gone(c), cur[j - 1] + gone(b[j - 1]))); prev = cur }
+            return prev[b.length]
+        }
+        private val MORE = setOf("cari", "carikan", "putar", "putarkan", "kirim", "tulis", "lalu", "terus", "kemudian", "dan", "tonton")
         private val alike = listOf("bp", "dt", "gk", "ck", "cj", "sz", "fp", "lr", "mn", "wh", "iy", "uw")
         private fun vowel(c: Char) = c in "aiueo"
         private fun swap(a: Char, b: Char) = when { a == b -> 0f; vowel(a) && vowel(b) -> .5f; alike.any { a in it && b in it } -> .4f; else -> 1f }
@@ -121,7 +140,7 @@ class Interpreter(apps: List<App>, people: List<Person>) {
 
         /** Petunjuk kata untuk pengenal suara, supaya nama orang dan aplikasi tidak meleset. */
         fun hints(apps: List<App>, people: List<Person>): String =
-            (listOf("buka", "telepon", "di whatsapp", "lewat whatsapp", "buka ig", "i ge", "buka wa") + Action.entries.flatMap { it.phrases.toList() } + apps.map { it.label } + people.map { it.name })
+            (listOf("insan", "insan buka", "insan telepon", "pasang alarm", "jam", "timer", "kirim pesan", "ya kirim", "buka", "telepon", "di whatsapp", "lewat whatsapp", "buka ig", "i ge", "buka wa") + Action.entries.flatMap { it.phrases.toList() } + apps.map { it.label } + people.map { it.name })
                 .map { s -> Normalizer.normalize(s.uppercase(), Normalizer.Form.NFD).filter { it in 'A'..'Z' || it == ' ' }.trim().replace(Regex(" +"), " ") }
                 .filter { it.length in 2..40 }.distinct().take(1500).joinToString("/")
     }

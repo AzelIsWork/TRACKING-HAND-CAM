@@ -61,6 +61,7 @@ class Recognizer(dir: File) {
         init { s.acceptWaveform(FloatArray(3200), RATE) }
         fun add(x: FloatArray) { s.acceptWaveform(x, RATE); while (r.isReady(s)) r.decode(s) }
         fun finish(): String { s.acceptWaveform(FloatArray(8000), RATE); s.inputFinished(); while (r.isReady(s)) r.decode(s); return r.getResult(s).text.trim() }
+        fun partial(): String = r.getResult(s).text.trim()
         fun close() = s.release()
     }
 
@@ -98,6 +99,8 @@ class VoiceEngine(vad: () -> Vad, speaker: () -> SpeakerEmbeddingExtractor) {
 
     private val kept = ArrayDeque<FloatArray>()
     private var talk: Recognizer.Talk? = null
+    /** Yang terdengar sejauh ini, untuk ditampilkan selagi bicara. */
+    val partial: String get() = talk?.partial().orEmpty()
     private var run = 0; private var quiet = 0; private var voiced = 0; private var checked = false
     /** Ucapan yang sedang berjalan jelas bukan dari pemilik. */
     var ignore = false; private set
@@ -158,7 +161,7 @@ class VoiceEngine(vad: () -> Vad, speaker: () -> SpeakerEmbeddingExtractor) {
         private const val PREROLL = 12
         private const val HANG = 18
         private const val EARLY = 40
-        private const val LONGEST = 250
+        private const val LONGEST = 450
         val VAD = VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(model = "vad.onnx"), sampleRate = Recognizer.RATE, numThreads = 1)
         val SPEAKER = SpeakerEmbeddingExtractorConfig(model = "speaker.onnx", numThreads = 2)
         private var instance: VoiceEngine? = null
@@ -206,7 +209,8 @@ class Speaker(c: Context) {
     fun say(s: String, then: (() -> Unit)? = null) {
         val u = "${++id}"; after = then
         if (!ready || tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, u) != TextToSpeech.SUCCESS) return done(u)
-        talking = true; main.postDelayed({ done(u) }, 6000)
+        talking = true; main.postDelayed({ done(u) }, 4000L + 110 * s.length)
     }
+    fun stop() { after = null; id++; talking = false; tts.stop() }
     fun close() { id++; tts.shutdown() }
 }

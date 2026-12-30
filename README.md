@@ -39,13 +39,19 @@ Buka tautannya di Chrome atau Safari, bukan browser bawaan aplikasi seperti Inst
 
 Folder `android/` berisi aplikasi Android 9 ke atas untuk mengendalikan HP dengan gestur lewat kamera depan: kursor, buka aplikasi, media, dan presentasi. Daftar gestur ada di layar utama aplikasi.
 
-Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk dan menggeser). Isi layar tidak dibaca, dan aplikasi tidak punya izin internet.
+Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk dan menggeser). Gambar kamera tidak pernah dikirim. Internet hanya dipakai untuk AI, dan `xml/network.xml` membatasi sambungannya ke `api.anthropic.com`.
 
-**Perintah suara** berjalan sebagai layanan terpisah yang mendengarkan terus, juga saat layar mati, dan hanya menurut pada pemiliknya. Contoh: "buka WhatsApp", "buka IG", "telepon Munawir Abdi di WhatsApp".
+**Perintah suara** berjalan sebagai layanan terpisah yang mendengarkan terus, juga saat layar mati, dan hanya menurut pada pemiliknya. Setiap perintah diawali "Insan". Contoh: "Insan, buka IG", "Insan, telepon Munawir Abdi di WhatsApp", "Insan, pasang alarm jam lima pagi".
 
 1. Suara dipotong per ucapan (Silero VAD) dan sidik suaranya dibandingkan dengan 10 kalimat contoh pemilik dan dengan sidik suara orang umum (CAM++ dari 3D-Speaker). Pembanding di `orang_lain.bin` dihitung dari rekaman publik FLEURS dan Speech Commands (CC BY 4.0).
 2. Kalimatnya dikenali di HP oleh model PengChengStarling lewat sherpa-onnx, dengan petunjuk nama aplikasi dan kontak.
 3. `Interpreter.kt` mencocokkan bunyinya dengan aplikasi terpasang, kontak, dan perintah tetap. Kalau dua kontak sama miripnya, asisten bertanya.
+
+4. `Phrases.kt` mengenali kata "Insan", jawaban ya/tidak, serta alarm dan timer. Semua ini tanpa internet.
+5. Perintah lain dan obrolan dikirim sebagai teks ke Claude Haiku (`Brain.kt`) dengan kunci API milik pengguna sendiri. AI bekerja lewat alat di `Hands.kt`: aplikasi, telepon, pesan WhatsApp, alarm, pencarian, serta membaca dan menekan layar.
+6. Gelembung mengambang (`Bubble.kt`) menunjukkan getaran suara dan kata yang terdengar.
+
+Batas keamanan ada di kode, bukan di AI: pesan WhatsApp dan tombol seperti Kirim, Hapus, atau Bayar selalu menunggu "ya" dari pemilik; aplikasi keuangan dan pengelola sandi (dikenali dari nama paketnya) serta kolom sandi tidak dibaca; tulisan di layar hanya dikirim saat suatu perintah membutuhkannya. Kunci API disimpan terenkripsi di HP dan tidak ada di repo.
 
 Tambahan izin: kontak dan telepon, untuk mencari nama dan menelepon langsung. Yang disimpan hanya ciri suara, di penyimpanan pribadi aplikasi. Ini penyaring, bukan pengaman setingkat kunci layar; PIN atau pola tetap harus dibuka sendiri.
 
