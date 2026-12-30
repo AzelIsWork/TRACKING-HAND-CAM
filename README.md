@@ -43,9 +43,9 @@ Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk da
 
 **Perintah suara** berjalan sebagai layanan terpisah yang mendengarkan terus, juga saat layar mati, dan hanya menurut pada pemiliknya. Setiap perintah diawali "Insan". Contoh: "Insan, buka IG", "Insan, telepon Munawir Abdi di WhatsApp", "Insan, pasang alarm jam lima pagi".
 
-1. Suara dipotong per ucapan (Silero VAD) dan sidik suaranya dibandingkan dengan 10 kalimat contoh pemilik dan dengan sidik suara orang umum (CAM++ dari 3D-Speaker). Pembanding di `orang_lain.bin` dihitung dari rekaman publik FLEURS dan Speech Commands (CC BY 4.0).
+1. Obrolan sekitar hanya dilewatkan ke pengenal kata panggilan yang kecil (GigaSpeech KWS). Begitu "Insan" terdengar, kerasnya suara itu menjadi patokan dan suara yang jauh lebih pelan dianggap hening (`VoiceEngine`). Sidik suaranya dibandingkan dengan 10 kalimat contoh pemilik, perintah yang pernah diterima dengan yakin, dan sidik suara orang umum (CAM++ dari 3D-Speaker). Pembanding di `orang_lain.bin` dihitung dari rekaman publik FLEURS dan Speech Commands (CC BY 4.0).
 2. Kalimatnya dikenali di HP oleh model PengChengStarling lewat sherpa-onnx, dengan petunjuk nama aplikasi dan kontak.
-3. `Interpreter.kt` mencocokkan bunyinya dengan aplikasi terpasang, kontak, dan perintah tetap. Kalau dua kontak sama miripnya, asisten bertanya.
+3. `Interpreter.kt` mencocokkan bunyinya dengan aplikasi terpasang, kontak, dan perintah tetap. Nama dicari di bagian mana pun dari nama kontak. Kalau dua kontak sama miripnya, atau miripnya meragukan, asisten bertanya. Kontak yang hanya tersimpan di WhatsApp dicari lewat kolom pencariannya, dan isi layarnya tidak dikirim ke mana pun.
 
 4. `Phrases.kt` mengenali kata "Insan", jawaban ya/tidak, serta alarm dan timer. Semua ini tanpa internet.
 5. Perintah lain dan obrolan dikirim sebagai teks ke Gemini Flash-Lite (gratis dengan batas harian) atau Claude Haiku (berbayar), sesuai pilihan, dengan kunci API milik pengguna sendiri (`Brain.kt`, `Wire.kt`). AI bekerja lewat alat di `Hands.kt`: aplikasi, telepon, pesan WhatsApp, alarm, pencarian, serta membaca dan menekan layar.
@@ -53,7 +53,7 @@ Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk da
 
 Batas keamanan ada di kode, bukan di AI: pesan WhatsApp dan tombol seperti Kirim, Hapus, atau Bayar selalu menunggu "ya" dari pemilik; aplikasi keuangan dan pengelola sandi (dikenali dari nama paketnya) serta kolom sandi tidak dibaca; tulisan di layar hanya dikirim saat suatu perintah membutuhkannya, dan untuk Gemini izin ini mati dari awal. Kunci API disimpan terenkripsi di HP dan tidak ada di repo.
 
-Tambahan izin: kontak dan telepon, untuk mencari nama dan menelepon langsung. Yang disimpan hanya ciri suara, di penyimpanan pribadi aplikasi. Ini penyaring, bukan pengaman setingkat kunci layar; PIN atau pola tetap harus dibuka sendiri.
+Tambahan izin: kontak dan telepon, untuk mencari nama, menelepon langsung, dan mengangkat atau menolak telepon. Yang disimpan hanya ciri suara, di penyimpanan pribadi aplikasi. Ini penyaring, bukan pengaman setingkat kunci layar; PIN atau pola tetap harus dibuka sendiri.
 
 APK-nya sekitar 330 MB karena berisi model suara. Saat pertama kali dibuat, Gradle mengunduh library dan model suara (sekitar 330 MB) ke `android/app/libs/`.
 

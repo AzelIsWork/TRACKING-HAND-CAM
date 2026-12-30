@@ -12,8 +12,8 @@ android {
         applicationId = "id.pelacaktangan"
         minSdk = 28
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
@@ -73,7 +73,7 @@ val asrName = "sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-1
 val fetchAsr = tasks.register("fetchAsr") {
     val libs = layout.projectDirectory.dir("libs").asFile; val own = layout.projectDirectory.dir("voice").asFile
     val out = File(libs, "ucapan/asr")
-    inputs.dir(own); outputs.dir(out)
+    inputs.files(File(own, "bpe.vocab"), File(own, "joiner_akhiran.bin")); outputs.dir(out)
     doLast {
         val tar = File(libs, "asr.tar.bz2")
         fun ok(): Boolean {
@@ -96,8 +96,27 @@ val fetchAsr = tasks.register("fetchAsr") {
         temporaryDir.deleteRecursively()
     }
 }
+// Pengenal kata panggilan yang kecil (GigaSpeech, Apache 2.0). Ejaan "Insan" menurut model Inggris ini ada di voice/insan.txt.
+val kwsName = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+val fetchKws = tasks.register("fetchKws") {
+    val libs = layout.projectDirectory.dir("libs").asFile; val words = layout.projectDirectory.file("voice/insan.txt").asFile
+    val out = File(libs, "ucapan/kws")
+    inputs.file(words); outputs.dir(out)
+    doLast {
+        val tar = File(libs, "kws.tar.bz2")
+        fun ok() = tar.exists() && MessageDigest.getInstance("SHA-256").digest(tar.readBytes()).joinToString("") { "%02x".format(it) } == "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+        if (!ok()) { libs.mkdirs(); uri("$sherpa/kws-models/$kwsName.tar.bz2").toURL().openStream().use { i -> tar.outputStream().use { o -> i.copyTo(o) } } }
+        check(ok()) { "Model kata panggilan rusak atau berubah" }
+        out.deleteRecursively(); out.mkdirs()
+        ant.withGroovyBuilder { "untar"("src" to tar, "dest" to temporaryDir, "compression" to "bzip2") }
+        val from = File(temporaryDir, kwsName); val tail = "epoch-12-avg-2-chunk-16-left-64"
+        for ((a, b) in listOf("encoder-$tail.int8.onnx" to "encoder.onnx", "decoder-$tail.onnx" to "decoder.onnx", "joiner-$tail.int8.onnx" to "joiner.onnx", "tokens.txt" to "tokens.txt")) File(from, a).copyTo(File(out, b))
+        words.copyTo(File(out, "insan.txt"))
+        temporaryDir.deleteRecursively()
+    }
+}
 android.sourceSets["main"].assets.srcDirs(layout.buildDirectory.dir("model"), "libs/voice", "libs/ucapan")
-tasks.named("preBuild") { dependsOn(copyModel, fetchVoice, fetchAsr) }
+tasks.named("preBuild") { dependsOn(copyModel, fetchVoice, fetchAsr, fetchKws) }
 
 dependencies {
     implementation(files("libs/sherpa-onnx-1.12.26.aar").builtBy(fetchVoice))

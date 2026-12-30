@@ -38,6 +38,16 @@ class ConversationTest {
         hear("INSAN"); assertEquals("Ada yang bisa dibantu?", shown()); hear("BUKA WHATSAPP"); assertTrue(shown(), settle { shown().contains("WhatsApp tidak bisa dibuka") })
     }
     @Test fun windowClosesByItself() { hear("INSAN"); looper.idleFor(Duration.ofSeconds(10)); hear("BUKA WHATSAPP"); assertEquals("Terdengar: buka whatsapp", shown()) }
+    @Test fun othersTalkingIsInvisible() { hear(null, owner = false); assertFalse(shown(), "Kecocokan" in shown()); assertTrue(shown(), "Insan, buka" in shown()) }
+    @Test fun wakeHeardAmidChatter() {
+        s.heard(Heard(FloatArray(0), .5f, true, "YANG PULANG INSAN BUKA WHATSAPP", 1, woken = true)); assertTrue(shown(), settle { "WhatsApp tidak bisa dibuka" in shown() })
+        assertNull(Wake.inside("dia insinyur di pabrik")); assertEquals("buka whatsapp", Wake.inside("even buka whatsapp"))
+    }
+    @Test fun asksBeforeCallingASimilarName() {
+        shadowOf(c).grantPermissions(Manifest.permission.READ_CONTACTS)
+        val w = Interpreter(emptyList(), people).find("munafir hadi", true); assertTrue("$w", w is Wish.Guess || w is Wish.Call)
+        hear("INSAN TELEPON ZULKARNAEN"); assertTrue(shown(), settle { "nama zulkarnaen" in shown() })
+    }
     @Test fun neverSilentWithoutAi() { hear("INSAN CERITAKAN LELUCON"); assertTrue(shown(), settle { "kunci AI" in shown() }) }
     @Test fun asksWhichPersonThenContinues() {
         hear("INSAN TELEPON SITI DI WHATSAPP"); assertTrue(shown(), settle { "tanpa “Insan”" in shown() })

@@ -78,7 +78,7 @@ class ListenService : Service(), Host {
     /** Mikrofon dilepas saat ada telepon atau saat layar rekam suara dibuka. */
     private fun record() {
         val audio = getSystemService(AudioManager::class.java)
-        fun away() = paused || audio.mode != AudioManager.MODE_NORMAL
+        fun away() = paused || audio.mode != AudioManager.MODE_NORMAL && audio.mode != AudioManager.MODE_RINGTONE // saat berdering masih bisa disuruh mengangkat
         while (!stopped) {
             if (away()) { if (shown != Mood.REST && !busyNow()) main.post { if (!stopped) mood(Mood.REST) }; Thread.sleep(500); continue }
             if (shown == Mood.REST) { stale = true; main.post { if (!stopped) rest() } } // izin atau kontak mungkin baru berubah
@@ -111,13 +111,14 @@ class ListenService : Service(), Host {
                 if (stale) {
                     stale = false
                     val apps = Phonebook.apps(this); val people = Phonebook.people(this)
-                    interpreter = Interpreter(apps, people); hints = Interpreter.hints(apps, people)
+                    interpreter = Interpreter(apps, people); usual = Prefs.usual(this); hints = Interpreter.hints(apps, people)
                 }
                 val x = queue.take()
                 if (stopped) break
                 if (x === END) { synchronized(engine) { engine.reset() }; midSentence = false; continue }
-                val h = synchronized(engine) { engine.recognizer = recognizer; engine.hints = hints; engine.feed(x, VoiceStore.load(this)) }
-                val was = midSentence; midSentence = engine.speaking && !engine.ignore
+                val h = synchronized(engine) { engine.recognizer = recognizer; engine.hints = hints; engine.open = free; engine.usual = usual; engine.gap = Prefs.gap(this); engine.complete = ::complete; engine.feed(x, VoiceStore.load(this)) }
+                val was = midSentence; midSentence = engine.active
+                if (midSentence && !was) warm()
                 if (h != null) main.post { if (!stopped) heard(h) }
                 else if (midSentence && ++n % 6 == 0) { val t = engine.partial.lowercase(); if (t.isNotEmpty()) main.post { if (!stopped && midSentence && !busy) mood(Mood.HEAR, t) } }
                 else if (was && !midSentence) main.post { if (!stopped) settle() }
@@ -125,13 +126,27 @@ class ListenService : Service(), Host {
         } catch (e: Throwable) { Log.e(TAG, "Pengenal suara gagal", e); status("Pengenal suara gagal dimuat"); main.postDelayed({ stopSelf() }, 3000) }
     }
 
+    @Volatile private var usual: Float? = null
+    /** Ucapan diterima tanpa "Insan": sedang ditanya, baru dipanggil, atau masih bisa dibatalkan. */
+    private val free get() = openUntil > 0 || asking != null || graceful
+
+    /** Perintah pendek yang sudah pasti lengkap langsung dikerjakan. Nama kontak ditunggu, karena "di WhatsApp" bisa menyusul. */
+    private fun complete(partial: String): Boolean {
+        val t = partial.lowercase()
+        if (asking != null) return Wake.answer(t) != null
+        val order = Wake.inside(t) ?: if (free) t else return false
+        return order.isNotBlank() && interpreter?.understand(order).let { it is Wish.Open || it is Wish.Do }
+    }
+    private fun warm() { val p = Prefs.provider(this); if (Secret.has(this, p) && SystemClock.elapsedRealtime() - warmed > 60_000) { warmed = SystemClock.elapsedRealtime(); thread { p.wire { null }.warm() } } }
+    private var warmed = -100_000L
+
     // ---- Percakapan. Semua keadaan di bawah ini hanya disentuh dari thread utama. ----
 
     /** Pertanyaan ya/tidak yang sedang menunggu jawaban. */
-    private var asking: CompletableFuture<String?>? = null
+    @Volatile private var asking: CompletableFuture<String?>? = null
     private var question = ""; private var repeated = false
     /** Sampai kapan ucapan diterima tanpa "Insan". */
-    private var openUntil = 0L
+    @Volatile private var openUntil = 0L
     /** Sesudah "Siti yang mana?", nama yang disebut dipakai untuk panggilan ini. */
     private var which: Wish.Which? = null; private var whichWhatsapp = false
     @Volatile private var graceful = false
@@ -175,9 +190,12 @@ class ListenService : Service(), Host {
         Log.i(TAG, "nilai=${h.score} pemilik=${h.owner} tunggu=${h.lateMs}ms")
         val text = h.text?.lowercase()?.trim().orEmpty()
         if (!h.owner) {
-            // Orang lain tidak dijawab dengan suara, tapi terlihat di gelembung supaya tidak terasa "diam".
+            // Orang lain tidak dijawab. Hanya yang memanggil "Insan" yang terlihat di gelembung, supaya obrolan sekitar tidak mengganggu.
+            if (!h.woken) return settle()
             mood(Mood.DENY, "Kecocokan %.2f, minimal %.2f".format(h.score, VoiceStore.load(this).limit)); main.postDelayed({ if (shown == Mood.DENY) settle() }, 2500); return
         }
+        if (h.level < 0) { val u = usual; Prefs.setUsual(this, (if (u == null) h.level else u * .8f + h.level * .2f).also { usual = it }) }
+        if (h.woken) runCatching { VoiceStore.learn(this, h) }.onFailure { Log.w(TAG, "Belajar", it) }
         asking?.let { a ->
             val said = Wake.after(text) ?: text
             when (Wake.answer(said)) {
@@ -189,7 +207,7 @@ class ListenService : Service(), Host {
         }
         if (graceful) { cancel(); say("Dibatalkan"); return }
         val open = openUntil > 0
-        val order = Wake.after(text) ?: if (open) text else {
+        val order = (if (h.woken) Wake.inside(text) else Wake.after(text)) ?: if (open) text else {
             if (!busy && text.isNotEmpty()) { mood(Mood.NOTE, "$text (panggil “Insan” dulu)"); status("Terdengar: ${text.take(40)}"); restSoon() } else settle()
             return
         }
@@ -237,11 +255,12 @@ class ListenService : Service(), Host {
         when (w) {
             is Wish.Which -> { main.post { which = w; whichWhatsapp = askedWhatsapp || Interpreter.key(order).let { "sap" in it || "sab" in it } }; return Reply("Ada ${w.names.take(3).joinToString(" dan ")}. Yang mana?") }
             is Wish.Open -> return reply(hands.open(w.app))
-            is Wish.Call -> return reply(hands.call(w.person, w.whatsapp))
+            is Wish.Call, is Wish.Guess -> return reply(hands.callByName(w, "", true))
             is Wish.Do -> return if (w.action == Action.STOP) Reply(w.action.reply, stop = true) else reply(hands.act(w.action))
             null -> Unit
         }
-        if (!Secret.has(this)) return Reply(if ("telepon" in order) "Kontak itu tidak ketemu" else "Saya belum paham perintah itu. Pasang kunci AI di aplikasi supaya saya mengerti semua perintah")
+        Interpreter.callee(order)?.let { (name, wa) -> if (!Secret.has(this) || name.split(' ').size <= 4) return reply(hands.callByName(null, name, wa)) }
+        if (!Secret.has(this)) return Reply("Saya belum paham perintah itu. Pasang kunci AI di aplikasi supaya saya mengerti semua perintah")
         val now = SimpleDateFormat("EEEE d MMMM yyyy, HH.mm", Locale("id", "ID")).format(Date())
         val ai = mind(); val said = ai.ask(order, "Waktu: $now") ?: return null
         return Reply(said, chat = said.isNotEmpty() && ai.talking)

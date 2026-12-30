@@ -61,6 +61,31 @@ class ScreenReader(private val service: AccessibilityService, private val tap: (
     fun press(pkg: String, match: (label: String, id: String) -> Boolean): Boolean { press(search(pkg, match) ?: return false); return true }
     fun has(pkg: String, match: (label: String, id: String) -> Boolean) = search(pkg, match) != null
 
+    /** Mengisi kolom teks pertama, misalnya kolom pencarian. */
+    fun fill(pkg: String, text: String): Boolean {
+        fun find(n: AccessibilityNodeInfo): AccessibilityNodeInfo? { if (n.isEditable && !n.isPassword && n.isVisibleToUser) return n; for (i in 0 until n.childCount) n.getChild(i)?.let(::find)?.let { return it }; return null }
+        val root = service.rootInActiveWindow?.takeIf { it.packageName?.toString() == pkg } ?: return false
+        return find(root)?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }) == true
+    }
+
+    /** Tulisan yang tampil di [pkg] dan nama teknisnya. Hanya dipakai di HP. */
+    fun texts(pkg: String): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        search(pkg) { l, id -> if (l.isNotEmpty()) out += l to id; false }
+        return out
+    }
+
+    /** Tombol di panggilan masuk, yang bisa berupa layar penuh atau pemberitahuan di atas aplikasi lain. */
+    fun ringing(match: (String) -> Boolean): Boolean {
+        fun find(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (n.isVisibleToUser && match(label(n).lowercase())) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let(::find)?.let { return it }
+            return null
+        }
+        val roots = (service.windows.mapNotNull { it.root } + listOfNotNull(service.rootInActiveWindow)).filter { CALLERS.containsMatchIn(it.packageName?.toString().orEmpty()) }
+        press(roots.firstNotNullOfOrNull(::find) ?: return false); return true
+    }
+
     private fun search(pkg: String, match: (String, String) -> Boolean): AccessibilityNodeInfo? {
         val root = service.rootInActiveWindow ?: return null
         if (root.packageName?.toString() != pkg) return null
@@ -73,6 +98,7 @@ class ScreenReader(private val service: AccessibilityService, private val tap: (
     }
 
     companion object {
+        private val CALLERS = Regex("whatsapp|dialer|incallui|telecom|contacts|systemui|\\.phone")
         private val PRIVATE = Regex("bank|bca|brimo|\\.bri\\.|\\.bni|mandiri|livin|jenius|jago|btpn|permata|cimb|danamon|\\.dana|ovo\\.|gopay|linkaja|flip|pajak|wallet|crypto|indodax|bibit|ajaib|password|authenticator|keepass|lastpass", RegexOption.IGNORE_CASE)
         fun private(pkg: String) = PRIVATE.containsMatchIn(pkg)
 

@@ -12,7 +12,7 @@ class InterpreterTest {
         "Fitri Handayani", "Hendra Gunawan", "Pak RT", "Bu Ratna", "Yusuf Maulana", "Munawarah", "Abdi Negara", "Rahmat Hidayat", "Eko Prasetyo", "Wahyu Kampus", "Ketua Himpunan", "Putri Amelia", "Ilham Akbar", "Zainal Abidin", "Nadia Safitri", "Bang Jali", "🌸", "Mawar 🌹")
         .mapIndexed { i, n -> Person(n, i.toLong(), "08$i") }
     private val brain = Interpreter(apps, people)
-    private fun say(s: String) = brain.understand(s).let { w -> when (w) { null -> null; is Wish.Open -> "app:" + w.app.label; is Wish.Call -> (if (w.whatsapp) "wa:" else "tel:") + w.person.name; is Wish.Do -> w.action.name; is Wish.Which -> "?" + w.names.sorted() } }
+    private fun say(s: String) = brain.understand(s).let { w -> when (w) { null -> null; is Wish.Open -> "app:" + w.app.label; is Wish.Call -> (if (w.whatsapp) "wa:" else "tel:") + w.person.name; is Wish.Do -> w.action.name; is Wish.Which -> "?" + w.names.sorted(); is Wish.Guess -> "~" + w.person.name } }
 
     @Test fun plainCommands() {
         assertEquals("app:WhatsApp", say("buka WhatsApp")); assertEquals("app:Instagram", say("Buka IG")); assertEquals("app:Instagram", say("tolong buka instagram"))
@@ -26,6 +26,16 @@ class InterpreterTest {
     @Test fun longerOrdersGoToAi() { for (s in listOf("buka instagram lalu cari kucing", "kirim pesan ke ibu di whatsapp saya pulang terlambat", "putar lagu bunda di youtube", "siapa presiden pertama indonesia", "ceritakan lelucon dong", "cari resep nasi goreng di youtube", "apa kabar")) assertNull(s + say(s), say(s)) }
     @Test fun misheardWhatsappStillWorks() { assertEquals("wa:Munawir Abdi", say("TELEPON MUNAWIR ABDI DIUH HATSAB")); assertEquals("wa:Ibu", say("TELEPON IBU DI HATSAB")) }
     @Test fun asksWhenSeveralPeopleMatch() { assertEquals("?[Siti Aminah, Siti Nurhaliza]", say("telepon siti")); assertEquals("wa:Siti Aminah", say("telepon siti aminah di whatsapp")) }
+    @Test fun findsAnyPartOfTheName() {
+        val b = Interpreter(emptyList(), listOf("Kak Andi HMI 🌸", "Munawir Abdi Kampus", "Pak Dr. Rahmat Hidayat", "Ibu Kos Baru", "Rina - Bendahara", "Fajar", "Ayah ❤️", "Dewi Lestari", "Dewi Anggraini").mapIndexed { i, n -> Person(n, i.toLong(), "08$i") })
+        fun f(s: String) = when (val w = b.understand(s)) { is Wish.Call -> w.person.name + if (w.whatsapp) "+" else ""; is Wish.Which -> "?" + w.names.size; is Wish.Guess -> "~" + w.person.name; else -> "$w" }
+        assertEquals("Kak Andi HMI 🌸+", f("telepon andi di whatsapp")); assertEquals("Kak Andi HMI 🌸", f("telepon bang andi")); assertEquals("Munawir Abdi Kampus+", f("hubungi abdi lewat wa"))
+        assertEquals("Pak Dr. Rahmat Hidayat+", f("telepon pak rahmat di whatsapp")); assertEquals("Pak Dr. Rahmat Hidayat", f("tolong telepon hidayat")); assertEquals("Rina - Bendahara+", f("telepon kontak whatsapp rina bendahara"))
+        assertEquals("Rina - Bendahara", f("telepon bendahara rina")); assertEquals("Ayah ❤️+", f("telepon ayah di whatsapp")); assertEquals("?2", f("telepon dewi")); assertEquals("Dewi Lestari", f("telepon lestari"))
+        assertEquals("null", f("telepon joko")); assertEquals("null", f("telepon kampret sekali"))
+        assertEquals("rina" to true, Interpreter.callee("tolong hubungi rina di whatsapp sekarang")); assertNull(Interpreter.callee("saya mau tidur"))
+    }
+    @Test fun answersIncomingCalls() { assertEquals("ANSWER", say("angkat telepon")); assertEquals("REJECT", say("tolak telepon")); assertEquals("tel:Ibu", say("telepon ibu")) }
     @Test fun unknownNamesAreNotGuessed() { for (s in listOf("telepon joko widodo", "telepon joko di whatsapp", "buka lazada", "buka", "telepon", "", "telepon di whatsapp")) assertNull(s, say(s)) }
 
     /** Transkrip asli dari model untuk suara tiruan Indonesia (perintah) serta penutur asli dan tiruan (bukan perintah). */

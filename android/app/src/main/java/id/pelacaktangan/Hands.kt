@@ -66,16 +66,46 @@ class Hands(private val c: Context, private val host: Host) {
         val i = Phonebook.call(p, whatsapp)
         if (i == null && !(whatsapp && p.number != null)) return Outcome(if (whatsapp) "${p.name} tidak ada di WhatsApp" else "${p.name} tidak punya nomor telepon", failed = true)
         if (!Phonebook.allowed(c, Manifest.permission.CALL_PHONE)) return Outcome("Izin menelepon belum diberikan", failed = true)
-        host.sayAndWait("Menelepon ${p.name}" + if (whatsapp) " di WhatsApp" else ""); host.grace(1800)
+        host.sayAndWait("Menelepon ${p.name}" + if (whatsapp) " di WhatsApp" else ""); host.grace(1300)
         if (!whatsapp) { launch(i!!)?.let { return Outcome(it, failed = true) }; return Outcome("Panggilan dimulai", "") }
         // Cara pertama: jalan pintas kontak. Sebagian versi WhatsApp mengabaikannya atau bertanya lagi.
         if (i != null) { launch(i)?.let { return Outcome(it, failed = true) }; if (ringing(p.whatsappPkg, 5000)) return Outcome("Panggilan WhatsApp dimulai", "") }
         // Cara kedua: buka obrolannya, lalu tekan tombol panggilan suara.
         val chat = chat(p, null) ?: return Outcome("WhatsApp tidak memulai panggilan", failed = true)
         launch(chat)?.let { return Outcome(it, failed = true) }
-        val pressed = until(7000) { control().reader.press(p.whatsappPkg) { l, id -> "video" !in l && "video" !in id && (l.startsWith("panggilan suara") || l.startsWith("voice call") || l.startsWith("telepon suara") || id == "voice_call" || id == "menuitem_voice_call") } }
-        if (pressed && ringing(p.whatsappPkg, 6000)) return Outcome("Panggilan WhatsApp dimulai", "")
+        return dial(p.whatsappPkg)
+    }
+
+    /** Menekan ikon telepon di obrolan yang sudah terbuka. */
+    private fun dial(pkg: String): Outcome {
+        val pressed = until(7000) { control().reader.press(pkg) { l, id -> "video" !in l && "video" !in id && (l.startsWith("panggilan suara") || l.startsWith("voice call") || l.startsWith("telepon suara") || id == "voice_call" || id == "menuitem_voice_call") } }
+        if (pressed && ringing(pkg, 6000)) return Outcome("Panggilan WhatsApp dimulai", "")
         return Outcome("WhatsApp tidak memulai panggilan. Obrolannya sudah terbuka, tekan ikon telepon di kanan atas", failed = true)
+    }
+
+    /** Kontak yang tersimpan di dalam WhatsApp saja tidak ada di buku telepon HP, jadi dicari di aplikasinya. Isi layarnya tidak dikirim ke mana pun. */
+    private fun lookup(name: String): Outcome {
+        val pkg = "com.whatsapp"; val missing = Outcome("Kontak $name tidak ditemukan", "Saya dengar nama $name, tapi tidak ada kontak yang mirip", failed = true)
+        val i = c.packageManager.getLaunchIntentForPackage(pkg) ?: return missing
+        if (keyguard.isKeyguardLocked) return missing
+        launch(i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))?.let { return missing }
+        if (!until(5000) { control().reader.press(pkg) { l, id -> id in SEARCH || l == "cari" || l == "search" } }) return missing
+        if (!until(3000) { control().reader.fill(pkg, name) }) return missing
+        var hit: Pair<String, String>? = null
+        until(3500) { hit = control().reader.texts(pkg).filter { "name" in it.second }.firstOrNull { Interpreter(emptyList(), listOf(Person(it.first, null, null))).find(name, true) is Wish.Call }; hit != null }
+        val (label, id) = hit ?: return missing
+        host.confirm("Ketemu $label di WhatsApp. Telepon?")?.let { return Outcome("Tidak ditelepon", "Oke, tidak jadi") }
+        if (!until(2000) { control().reader.press(pkg) { l, d -> l == label && d == id } }) return Outcome("Obrolan $label tidak bisa dibuka", failed = true)
+        return dial(pkg)
+    }
+
+    /** Dari nama yang diucapkan sampai menelepon, untuk perintah langsung maupun AI. */
+    fun callByName(w: Wish?, name: String, whatsapp: Boolean): Outcome = when (w) {
+        is Wish.Call -> call(w.person, w.whatsapp)
+        is Wish.Guess -> host.confirm("Maksudnya ${w.person.name}?")?.let { Outcome("Bukan ${w.person.name}. Tanyakan nama yang benar", "Oke, coba sebutkan lagi namanya", failed = true) } ?: call(w.person, w.whatsapp)
+        else -> if (!Phonebook.allowed(c, Manifest.permission.READ_CONTACTS)) Outcome("Izin kontak belum diberikan. Buka aplikasi, lalu Perintah suara, Kontak dan telepon", failed = true)
+            else if (host.interpreter?.known == 0) Outcome("Tidak ada kontak yang terbaca di HP ini", failed = true)
+            else if (whatsapp) lookup(name) else Outcome("Saya dengar nama $name, tapi tidak ada kontak yang mirip", failed = true)
     }
 
     /** Menunggu nada panggil; pertanyaan "Mulai panggilan?" dari WhatsApp dijawab karena pengguna sudah memintanya. */
@@ -127,6 +157,7 @@ class Hands(private val c: Context, private val host: Host) {
         catch (e: ScreenReader.Refused) { Outcome(e.message!!, failed = true) } catch (e: Exception) { Log.w("Asisten", "Jam", e); Outcome(missing, failed = true) }
 
     fun act(a: Action): Outcome {
+        if (a == Action.ANSWER || a == Action.REJECT) return incoming(a == Action.ANSWER)
         val s = control()
         fun global(id: Int) = if (keyguard.isKeyguardLocked) false else host.onMain { s.performGlobalAction(id) }
         val ok = when (a) {
@@ -138,6 +169,18 @@ class Hands(private val c: Context, private val host: Host) {
             else -> a.command != null && host.onMain { s.run(a.command, voice = true) }
         }
         return if (ok) Outcome("Selesai", a.reply) else Outcome("Layar masih terkunci", failed = true)
+    }
+
+    /** Telepon biasa lewat Android; WhatsApp lewat tombolnya di layar. */
+    @Suppress("DEPRECATION") @android.annotation.SuppressLint("MissingPermission")
+    private fun incoming(yes: Boolean): Outcome {
+        val words = if (yes) listOf("jawab", "terima", "angkat", "answer", "accept") else listOf("tolak", "decline", "reject")
+        if (Phonebook.allowed(c, Manifest.permission.ANSWER_PHONE_CALLS) && audio.mode == AudioManager.MODE_RINGTONE) {
+            val t = c.getSystemService(android.telecom.TelecomManager::class.java)
+            val done = runCatching { if (yes) { t.acceptRingingCall(); until(2000) { audio.mode == AudioManager.MODE_IN_CALL } } else t.endCall() }.getOrDefault(false)
+            if (done) return Outcome("Selesai", "")
+        }
+        return if (until(2500) { control().reader.ringing { l -> words.any(l::startsWith) } }) Outcome("Selesai", "") else Outcome("Saya tidak menemukan telepon masuk di layar", failed = true)
     }
 
     private fun torch(on: Boolean) = try {
@@ -162,10 +205,12 @@ class Hands(private val c: Context, private val host: Host) {
             "buka_aplikasi" -> (host.interpreter?.understand("buka " + a.getString("nama")) as? Wish.Open)?.let { open(it.app) } ?: Outcome("Aplikasi itu tidak ditemukan di HP", failed = true)
             "telepon", "kirim_whatsapp" -> {
                 val wa = name != "telepon" || a.getString("lewat") == "whatsapp"
-                when (val w = host.interpreter?.understand("telepon " + a.getString("nama") + if (wa) " di whatsapp" else "")) {
-                    is Wish.Call -> if (name == "telepon") call(w.person, wa) else message(w.person, a.getString("pesan"))
+                val who = a.getString("nama"); val w = host.interpreter?.find(who, wa)
+                if (name == "telepon" && w !is Wish.Which) callByName(w, who, wa) else when (w) {
+                    is Wish.Call -> message(w.person, a.getString("pesan"))
+                    is Wish.Guess -> message(w.person, a.getString("pesan"))
                     is Wish.Which -> Outcome("Ada beberapa kontak: ${w.names.take(4).joinToString(", ")}. Tanyakan yang mana", failed = true)
-                    else -> Outcome("Kontak itu tidak ditemukan", failed = true)
+                    else -> Outcome("Kontak $who tidak ditemukan di buku telepon HP", failed = true)
                 }
             }
             "alarm" -> alarm(a.getInt("jam"), a.getInt("menit"), a.optString("label"), a.optJSONArray("hari")?.let { d -> (0 until d.length()).map { d.getString(it) } }.orEmpty())
@@ -197,5 +242,5 @@ class Hands(private val c: Context, private val host: Host) {
         return after()
     }
 
-    private companion object { val CALL_BUTTONS = setOf("panggil", "telepon", "call", "mulai panggilan", "start call", "panggilan suara", "voice call") }
+    private companion object { val SEARCH = setOf("menuitem_search", "my_search_bar", "search_bar_inner_layout", "search_text", "search_icon"); val CALL_BUTTONS = setOf("panggil", "telepon", "call", "mulai panggilan", "start call", "panggilan suara", "voice call") }
 }

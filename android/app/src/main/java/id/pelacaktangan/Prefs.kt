@@ -20,6 +20,12 @@ object Prefs {
     fun screen(c: Context, v: Provider) = p(c).getBoolean("layar_${v.name}", v == Provider.CLAUDE)
     fun setScreen(c: Context, v: Provider, on: Boolean) = p(c).edit().putBoolean("layar_${v.name}", on).apply()
 
+    /** Batas volume: selisih desibel dari suara pemilik. */
+    fun gap(c: Context) = p(c).getFloat("batas", VoiceEngine.GAP)
+    fun setGap(c: Context, v: Float) = p(c).edit().putFloat("batas", v).apply()
+    fun usual(c: Context) = p(c).run { if (contains("keras")) getFloat("keras", 0f) else null }
+    fun setUsual(c: Context, v: Float?) = p(c).edit().apply { if (v == null) remove("keras") else putFloat("keras", v) }.apply()
+
     fun voiceLimit(c: Context) = p(c).getFloat("suara", VoiceBook.NORMAL)
     fun setVoiceLimit(c: Context, v: Float) = p(c).edit().putFloat("suara", v).apply()
 

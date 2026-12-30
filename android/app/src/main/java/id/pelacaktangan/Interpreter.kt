@@ -20,6 +20,8 @@ enum class Action(val reply: String, val command: Command?, vararg val phrases: 
     LOCK("Siap", null, "kunci layar", "matikan layar"),
     LIGHT_ON("Senter menyala", null, "nyalakan senter", "hidupkan senter"),
     LIGHT_OFF("Senter mati", null, "matikan senter"),
+    ANSWER("", null, "angkat telepon", "terima telepon", "jawab telepon", "angkat panggilan"),
+    REJECT("", null, "tolak telepon", "tolak panggilan"),
     STOP("Baik, saya berhenti mendengarkan", null, "asisten berhenti", "berhenti mendengarkan"),
 }
 
@@ -37,16 +39,21 @@ sealed interface Wish {
     data class Do(val action: Action) : Wish
     /** Beberapa kontak sama miripnya; lebih baik bertanya daripada salah menelepon. */
     data class Which(val names: List<String>) : Wish
+    /** Mirip tapi tidak pasti; tanya dulu. */
+    data class Guess(val person: Person, val whatsapp: Boolean) : Wish
 }
 
 /**
  * Mengubah teks hasil dengar menjadi satu tindakan. Tidak bergantung pada Android.
  * Teksnya sering sedikit salah ("DIUH HATSAB"), jadi yang dibandingkan bunyinya, terhadap semua kalimat yang mungkin.
  */
-class Interpreter(apps: List<App>, people: List<Person>) {
+class Interpreter(apps: List<App>, private val people: List<Person>) {
     /** [heavy] menandai huruf yang wajib tepat (nama); sisanya kata bantu seperti "buka". */
     private class Phrase(val key: String, val heavy: BooleanArray, val light: Float, val base: Float, val penalty: Float, val limit: Float, val wish: Wish, val id: Any)
     private val phrases = mutableListOf<Phrase>()
+    /** Nama kontak per kata, sudah dalam ejaan bunyi. */
+    private val names = people.map { p -> p.name.split(Regex("[^\\p{L}\\p{N}]+")).map(::key).filter { it.isNotEmpty() } }
+    val known get() = people.size
 
     init {
         for (a in Action.entries) for (p in a.phrases) add("", p, "", 1f, 0f, .24f, Wish.Do(a), a)
@@ -75,12 +82,12 @@ class Interpreter(apps: List<App>, people: List<Person>) {
         val calling = "lepon" in said // jangan sampai "telepon Joko di WhatsApp" malah membuka WhatsApp
         val best = HashMap<Any, Pair<Float, Phrase>>()
         for (p in phrases) {
-            if (calling && p.wish !is Wish.Call || p.key.length > said.length * 1.7f + 2) continue
+            if (calling && p.wish !is Wish.Call && (p.wish as? Wish.Do)?.action !in RINGING || p.key.length > said.length * 1.7f + 2) continue
             val s = cost(said, p) / p.base
             if (s <= p.limit && s + p.penalty * .01f < (best[p.id]?.let { it.first + it.second.penalty * .01f } ?: 9f)) best[p.id] = s to p
         }
         val top = best.values.sortedBy { it.first + it.second.penalty * .01f }
-        val (score, first) = top.firstOrNull() ?: return null
+        val (score, first) = top.firstOrNull() ?: return called(text)
         val rivals = top.drop(1).filter { it.first - score < .08f && (first.penalty > 0f || it.second.penalty == 0f) }
         val w = first.wish
         // "Putar lagu X di YouTube" lebih dari sekadar membuka aplikasi.
@@ -88,8 +95,38 @@ class Interpreter(apps: List<App>, people: List<Person>) {
         if (w is Wish.Call) {
             val names = (listOf(w) + rivals.map { it.second.wish }.filterIsInstance<Wish.Call>()).map { it.person }.distinct().map { it.name }
             if (names.size > 1) return Wish.Which(names)
+            if (!w.whatsapp && callee(text)?.second == true) return w.copy(whatsapp = true)
         } else if (rivals.isNotEmpty() && rivals[0].first - score < .02f) return null
         return w
+    }
+
+    /** Nama yang disebut sesudah "telepon", dicari di bagian mana pun dari nama kontak. */
+    private fun called(text: String): Wish? {
+        val (name, wa) = callee(text) ?: return null
+        return find(name, wa)
+    }
+
+    /** "Andi" menemukan "Kak Andi HMI". Null kalau tidak ada yang mirip. */
+    fun find(name: String, whatsapp: Boolean): Wish? {
+        val w = name.split(Regex("[^\\p{L}\\p{N}]+")).map(::key).filter { it.isNotEmpty() }
+        val short = w.filter { it !in TITLES }.ifEmpty { w }; if (short.joinToString("").length < 2) return null
+        val all = people.indices.map { i -> people[i] to minOf(near(w, names[i]), near(short, names[i]) + if (short.size < w.size) .03f else 0f) }.filter { it.second <= .42f }.sortedBy { it.second }
+        val (first, score) = all.firstOrNull() ?: return null
+        val same = all.takeWhile { it.second - score < .05f }.map { it.first }
+        return if (score > .27f) { if (same.size == 1) Wish.Guess(first, whatsapp) else Wish.Which(same.map { it.name }.take(6)) }
+            else if (same.size > 1) Wish.Which(same.map { it.name }.take(6)) else Wish.Call(first, whatsapp)
+    }
+
+    /** 0 = sama persis. Dibandingkan dengan tiap potongan nama yang berurutan, lalu kata demi kata tanpa urutan. */
+    private fun near(said: List<String>, name: List<String>): Float {
+        if (name.isEmpty() || said.isEmpty()) return 9f
+        val s = said.joinToString(""); var best = 9f
+        for (i in name.indices) for (j in i + 1..minOf(name.size, i + 5)) {
+            val n = name.subList(i, j).joinToString(""); if (n.length < 2 || n.length > s.length * 1.6f + 1 || s.length > n.length * 1.6f + 1) continue
+            best = min(best, apart(s, n) / maxOf(s.length, n.length) + if (j - i == name.size) 0f else if (i == 0) .06f else .08f)
+        }
+        if (said.size > 1 && name.size > 1) best = min(best, .09f + said.map { a -> name.minOf { b -> apart(a, b) / maxOf(a.length, b.length) } }.average().toFloat())
+        return best
     }
 
     /** Jarak bunyi. Kata tambahan di depan dimaafkan sedikit, di belakang tidak. */
@@ -111,6 +148,20 @@ class Interpreter(apps: List<App>, people: List<Person>) {
             var prev = FloatArray(b.length + 1) { i -> b.take(i).map(::gone).sum() }
             for (c in a) { val cur = FloatArray(b.length + 1); cur[0] = prev[0] + gone(c); for (j in 1..b.length) cur[j] = min(prev[j - 1] + swap(c, b[j - 1]), min(prev[j] + gone(c), cur[j - 1] + gone(b[j - 1]))); prev = cur }
             return prev[b.length]
+        }
+        private val RINGING = setOf(Action.ANSWER, Action.REJECT)
+        /** Sapaan sering diucapkan walau tidak tertulis di kontak, atau sebaliknya. */
+        private val TITLES = setOf("kak", "kakak", "bang", "abang", "pak", "bapak", "bu", "mas", "mbak", "si", "dek", "adek", "om", "tante", "kontak", "nomor", "namanya", "bernama").map(::key).toSet()
+
+        /** Nama yang ingin ditelepon dan apakah lewat WhatsApp, atau null kalau bukan permintaan menelepon. */
+        fun callee(text: String): Pair<String, Boolean>? {
+            val w = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            val at = w.indexOfFirst { "lepon" in key(it) || it in setOf("hubungi", "hubungkan", "call") }; if (at !in 0..3) return null
+            fun app(s: String) = s == "wa" || key(s).let { it.length in 4..9 && apart("watsap", it) <= 2f }
+            var rest = w.drop(at + 1); val wa = w.any(::app)
+            rest = rest.dropWhile { it in setOf("ke", "wa", "kontak", "nomor", "dengan") || app(it) }
+            val end = rest.indices.firstOrNull { i -> i > 0 && (app(rest[i]) || (rest[i] in setOf("di", "lewat", "pakai", "via", "ke", "dari") && rest.drop(i).any(::app))) } ?: rest.size
+            return rest.take(end).filter { it !in setOf("sekarang", "dong", "ya", "tolong") }.joinToString(" ").takeIf { it.isNotEmpty() }?.let { it to wa }
         }
         private val MORE = setOf("cari", "carikan", "putar", "putarkan", "kirim", "tulis", "lalu", "terus", "kemudian", "dan", "tonton")
         private val alike = listOf("bp", "dt", "gk", "ck", "cj", "sz", "fp", "lr", "mn", "wh", "iy", "uw")

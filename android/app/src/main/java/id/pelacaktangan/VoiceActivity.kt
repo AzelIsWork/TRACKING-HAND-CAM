@@ -24,7 +24,7 @@ class VoiceActivity : Screen() {
 
     override fun build() {
         list.removeAllViews()
-        val book = VoiceStore.load(this); val mic = ok(Manifest.permission.RECORD_AUDIO); val people = ok(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        val book = VoiceStore.load(this); val mic = ok(Manifest.permission.RECORD_AUDIO); val people = ok(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS)
         val control = ControlService.instance != null; val awake = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         text("Perintah suara", 32f, INK, true)
         text("Asisten mendengarkan terus, juga saat layar mati, dan hanya menurut pada suaramu. Panggil “Insan” dulu, lalu perintahnya. Suaramu diproses di HP.", 15f, MUTED, top = 6)
@@ -32,7 +32,7 @@ class VoiceActivity : Screen() {
         text("Persiapan", 20f, INK, true, top = 26)
         step("Izin mikrofon", if (mic) "Sudah diizinkan" else "Untuk mendengar perintahmu", mic, "Izinkan") { ask("mic", Manifest.permission.RECORD_AUDIO) }
         step("Contoh suaramu", if (book.ready) "Sudah direkam" else "Baca ${SENTENCES.size} kalimat pendek, sekitar satu menit. Pengguna versi lama perlu merekam ulang", book.ready, "Rekam") { if (mic) record() else ask("mic", Manifest.permission.RECORD_AUDIO) }
-        step("Kontak dan telepon", if (people) "Sudah diizinkan" else "Untuk mencari nama dan langsung menelepon", people, "Izinkan") { ask("people", Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE) }
+        step("Kontak dan telepon", if (people) Phonebook.people(this).let { l -> "Terbaca ${l.size} kontak, ${l.count { it.whatsapp != null }} di WhatsApp" } else "Untuk mencari nama, menelepon, dan mengangkat telepon", people, "Izinkan") { ask("people", Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS) }
         step("Izin aksesibilitas", if (control) "Sudah aktif" else "Untuk membuka aplikasi dari latar belakang", control, "Buka") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         step("Tetap hidup saat layar mati", if (awake) "Sudah diizinkan" else "Supaya tidak dimatikan penghemat baterai", awake, "Izinkan") { keepAwake() }
 
@@ -55,7 +55,7 @@ class VoiceActivity : Screen() {
 
         text("Contoh perintah", 20f, INK, true, top = 28)
         row("Insan, buka WhatsApp", "Aplikasi apa pun"); row("Insan, telepon Munawir di WhatsApp", "Nama kontak"); row("Insan, pasang alarm jam lima pagi", "Alarm dan timer"); row("Insan, nyalakan senter", "Senter, tangkap layar, kunci layar")
-        row("Kembali, layar utama", "Navigasi"); row("Geser ke atas / bawah", "Gulir"); row("Putar musik, lagu berikutnya", "Musik"); row("Besarkan / kecilkan suara", "Volume"); row("Insan, kirim pesan ke Ibu…", "Perlu AI"); row("Insan, ceritakan…", "Ngobrol, perlu AI"); row("Insan, berhenti mendengarkan", "Mematikan")
+        row("Insan, angkat telepon / tolak telepon", "Saat ada telepon masuk"); row("Kembali, layar utama", "Navigasi"); row("Geser ke atas / bawah", "Gulir"); row("Putar musik, lagu berikutnya", "Musik"); row("Besarkan / kecilkan suara", "Volume"); row("Insan, kirim pesan ke Ibu…", "Perlu AI"); row("Insan, ceritakan…", "Ngobrol, perlu AI"); row("Insan, berhenti mendengarkan", "Mematikan")
         text("Gelembung di layar menunjukkan getaran suaramu dan kata yang terdengar. Ketuk untuk memanggil tanpa “Insan” atau untuk membatalkan; geser untuk memindahkan. Sebelum mengirim pesan atau menekan tombol penting, Insan bertanya dulu.", 14f, MUTED, top = 8)
         text("Sebelum menelepon, asisten menyebut namanya lalu menunggu sebentar. Bicara apa saja untuk membatalkan.", 14f, MUTED, top = 8)
 
@@ -63,6 +63,8 @@ class VoiceActivity : Screen() {
             text("Coba", 20f, INK, true, top = 28)
             text("Perintah hanya ditampilkan, tidak dijalankan. Kalau suaramu ditolak, ketuk “Itu memang saya” supaya asisten belajar. Minta juga temanmu mencoba, seharusnya ditolak.", 15f, MUTED, top = 4)
             row("Ketelitian suara", level(book.limit), CYAN) { pickLevel() }
+            row("Batas volume", GAPS.minByOrNull { kotlin.math.abs(it.second - Prefs.gap(this)) }!!.first, CYAN) { AlertDialog.Builder(this).setTitle("Batas volume").setItems(GAPS.map { "${it.first}: ${it.third}" }.toTypedArray()) { _, i -> Prefs.setGap(this, GAPS[i].second); Prefs.setUsual(this, null); build() }.show() }
+            text("Kerasnya suaramu saat bilang “Insan” menjadi patokan. Suara yang jauh lebih pelan dianggap tidak ada.", 14f, MUTED, top = 4)
             button("Coba bicara", true) { trial() }
             button("Rekam ulang suara saya") { record() }
             button("Hapus rekaman suara") { confirm("Hapus rekaman suara? Asisten akan berhenti mendengarkan.") { stopService(Intent(this, ListenService::class.java)); VoiceStore.save(this, emptyList()); build() } }
@@ -167,6 +169,7 @@ class VoiceActivity : Screen() {
         is Wish.Call -> "Telepon ${w.person.name}" + if (w.whatsapp) " di WhatsApp" else ""
         is Wish.Do -> w.action.phrases[0].replaceFirstChar { it.uppercase() }
         is Wish.Which -> "Yang mana: ${w.names.take(3).joinToString(", ")}?"
+        is Wish.Guess -> "Maksudnya ${w.person.name}?"
     }
 
     /** Satu ucapan. Null kalau 8 detik tidak ada yang bicara. */
@@ -178,7 +181,7 @@ class VoiceActivity : Screen() {
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
             val h = Mic().use { mic ->
                 synchronized(engine) {
-                    engine.reset(); repeat(5) { mic.read() } // getaran tanda mulai ikut terekam
+                    engine.reset(); engine.open = true; engine.usual = null; engine.complete = { false }; repeat(5) { mic.read() } // getaran tanda mulai ikut terekam
                     var i = 0; var r: Heard? = null
                     while (id == session && r == null && (engine.speaking || i++ < 250)) r = engine.feed(mic.read(), book)
                     engine.reset(); r
@@ -209,6 +212,7 @@ class VoiceActivity : Screen() {
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 
     private companion object {
+        private val GAPS = listOf(Triple("Ketat", 7f, "ramai, HP dekat mulut"), Triple("Sedang", VoiceEngine.GAP, "sehari-hari"), Triple("Longgar", 16f, "tempat sepi, HP agak jauh"))
         val LEVELS = listOf(Triple("Longgar", VoiceBook.LOOSE, "jarang menolakmu"), Triple("Normal", VoiceBook.NORMAL, "seimbang"), Triple("Ketat", VoiceBook.STRICT, "jarang menerima orang lain"))
         val SENTENCES = listOf("Insan, buka WhatsApp", "Insan, tolong buka kamera", "Telepon Ibu di WhatsApp", "Putar musik kesukaan saya", "Kembali ke layar utama", "Geser ke atas sedikit lagi",
             "Buka Instagram sekarang", "Lagu berikutnya", "Besok pagi saya mau pergi ke kampus", "Selamat pagi, apa kabar hari ini")

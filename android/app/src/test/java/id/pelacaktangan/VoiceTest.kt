@@ -31,13 +31,42 @@ class VoiceTest {
         assertTrue(ownOk > own * .93); assertTrue(otherOk < other * .04)
     }
 
+    private val libs = File("libs")
+    private fun engine(ears: Recognizer? = null) = VoiceEngine({ Vad(null, VoiceEngine.VAD.copy(sileroVadModelConfig = SileroVadModelConfig(model = "$libs/voice/vad.onnx"))) },
+        { SpeakerEmbeddingExtractor(null, VoiceEngine.SPEAKER.copy(model = "$libs/voice/speaker.onnx")) }, { KeywordSpotter(null, VoiceEngine.spotting("$libs/ucapan/kws")) }).also { it.recognizer = ears ?: Recognizer(File(libs, "ucapan/asr")) }
+
+    /** "Insan, …" diucapkan sementara orang lain terus bicara sebelum, selama, dan sesudahnya. */
+    @Test fun focusesOnOwnerWhileOthersTalk() {
+        val root = System.getenv("VOICE_WAKE"); assumeTrue(root != null && System.getenv("VOICE_JNI") != null)
+        val ears = Recognizer(File(libs, "ucapan/asr")); val apps = listOf(App("WhatsApp", "com.whatsapp"), App("Kamera", "kamera")); val brain = Interpreter(apps, emptyList())
+        fun fresh(gap: Float) = engine(ears).also { e -> e.gap = gap; e.hints = Interpreter.hints(apps, emptyList()); e.complete = { t -> Wake.inside(t.lowercase())?.let(brain::understand).let { it is Wish.Open || it is Wish.Do } } }
+        val lines = File(root!!, "index.txt").readLines().map { it.trim().split('|') }.filter { it[0].startsWith("+insan") && it[0].split(' ').size in 3..6 }.take(20)
+        val chat = File(System.getenv("VOICE_CHAT")!!).listFiles()!!.filter { it.extension == "pcm" }.sorted().take(4).map(::pcm)
+        val quiet = VoiceBook(listOf(Sample("", FloatArray(192) { 1f }))).let { VoiceBook(it.samples, emptyList(), -9f) } // semua suara dianggap pemilik: yang diuji di sini batas volumenya
+        fun rms(x: FloatArray) = kotlin.math.sqrt(x.map { it * it }.sorted().takeLast(x.size / 2).average().toFloat())
+        val bad = java.util.Collections.synchronizedList(mutableListOf<String>())
+        listOf(99 to 10f, 20 to 10f, 15 to 10f, 10 to 10f).map { (db, gap) -> kotlin.concurrent.thread { try { val e = fresh(gap)
+            var heard = 0; var clean = 0; var late = 0; var n = 0; val log = mutableListOf<String>()
+            for ((i, l) in lines.withIndex()) {
+                val v = pcm(File(root, l[1])); val b = chat[i % chat.size]; val g = if (db == 99) 0f else (rms(v) / rms(b) / Math.pow(10.0, db / 20.0)).toFloat()
+                val total = FloatArray(48000 + v.size + 128000) { j -> b[j % b.size] * g + (if (j in 48000 until 48000 + v.size) v[j - 48000] else 0f) }
+                e.reset(); var h: Heard? = null; var at = 0
+                for (k in 0 until total.size / 512) { e.feed(total.copyOfRange(k * 512, k * 512 + 512), quiet)?.let { if (h == null && it.text != null) { h = it; at = k * 512 } } }
+                n++; val order = h?.let { if (it.woken) Wake.inside(it.text!!.lowercase()) else Wake.after(it.text!!.lowercase()) }
+                if (order != null) heard++
+                val want = Interpreter.key(l[0].substringAfter("+insan")); val got = Interpreter.key(order.orEmpty()); if (order != null && Interpreter.apart(want, got) <= want.length * .3f) clean++ else log += "${l[0]} -> ${h?.text}"
+                if (h != null) late += (at - 48000 - v.size) / 16
+            }
+            println("EVAL ramai $db dB batas $gap: panggilan=$heard/$n isi benar=$clean/$n selesai rata-rata ${late / heard.coerceAtLeast(1)} ms sesudah rekaman habis | $log")
+            if (db >= 15 && clean < n * 6 / 10) bad += "$db $log"
+        } catch (t: Throwable) { bad += "$t" } } }.forEach { it.join() }
+        assertTrue("$bad", bad.isEmpty())
+    }
+
     /** Mesin suara sungguhan dari ujung ke ujung: potongan mikrofon masuk, tindakan keluar. */
     @Test fun endToEnd() {
         assumeTrue(System.getenv("VOICE_JNI") != null)
-        val files = File(System.getenv("VOICE_WAV")!!); val libs = File("libs")
-        val e = VoiceEngine({ Vad(null, VoiceEngine.VAD.copy(sileroVadModelConfig = SileroVadModelConfig(model = "$libs/voice/vad.onnx"))) },
-            { SpeakerEmbeddingExtractor(null, VoiceEngine.SPEAKER.copy(model = "$libs/voice/speaker.onnx")) })
-        e.recognizer = Recognizer(File(libs, "ucapan/asr"))
+        val files = File(System.getenv("VOICE_WAV")!!); val e = engine(); e.open = true
         val apps = listOf(App("WhatsApp", "com.whatsapp"), App("Instagram", "com.instagram.android"), App("Kamera", "kamera")); val people = listOf(Person("Munawir Abdi", 1, null), Person("Siti Nurhaliza", 2, "1"), Person("Ibu", 3, "2"))
         e.hints = Interpreter.hints(apps, people); val brain = Interpreter(apps, people)
         fun hear(x: FloatArray, b: VoiceBook?): Heard? { e.reset(); var r: Heard? = null; for (i in 0 until x.size / 512) e.feed(x.copyOfRange(i * 512, i * 512 + 512), b)?.let { r = it }; return r }

@@ -3,7 +3,7 @@ package id.pelacaktangan
 /** Memahami bagian ucapan yang tidak butuh AI: panggilan "Insan", ya/tidak, dan waktu. Tidak bergantung pada Android. */
 object Wake {
     /** Kata pertama perintah; dipakai kalau panggilannya terdengar setengah saja. */
-    private val VERBS = setOf("buka", "telepon", "pasang", "setel", "nyalakan", "matikan", "bangunkan", "kirim", "cari", "carikan", "ceritakan", "tolong", "geser", "putar", "ingatkan", "tangkap", "jelaskan", "kembali", "besarkan", "kecilkan", "kunci")
+    private val VERBS = setOf("buka", "telepon", "pasang", "setel", "nyalakan", "matikan", "bangunkan", "kirim", "cari", "carikan", "ceritakan", "tolong", "geser", "putar", "ingatkan", "tangkap", "jelaskan", "kembali", "besarkan", "kecilkan", "kunci", "angkat", "tolak", "hubungi")
 
     /** Isi perintah sesudah "Insan", "" kalau hanya memanggil, atau null kalau tidak dipanggil. */
     fun after(text: String): String? {
@@ -16,6 +16,14 @@ object Wake {
         if (w[0].length <= 3 && w[0][0] == 'i' && w[0] !in setOf("ini", "itu", "ibu", "iya", "ia") && w.getOrNull(1) in VERBS) return rest(1)
         if (w[0] in setOf("in", "im") && w.size > 2 && w[1].length <= 3 && w[2] in VERBS) return rest(2)
         return null
+    }
+
+    /** Panggilannya sudah tertangkap pengenal khusus, jadi boleh didahului sisa obrolan atau tertulis keliru. */
+    fun inside(text: String): String? {
+        val w = text.trim().lowercase().split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
+        for (i in 0..minOf(4, w.size - 1)) after(w.drop(i).joinToString(" "))?.let { return it }
+        val v = w.indexOfFirst { it in VERBS }
+        return if (v in 0..3) w.drop(v).joinToString(" ") else null
     }
 
     private fun like(w: String): Boolean { val k = Interpreter.key(w); return 's' in k && k.length in 4..7 && Interpreter.apart("insan", k) <= 2.1f }

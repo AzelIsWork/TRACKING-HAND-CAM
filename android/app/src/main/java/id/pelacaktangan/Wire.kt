@@ -30,6 +30,10 @@ abstract class Wire(private val key: () -> String?) {
 
     protected class Refused(val code: Int, val body: String) : Exception()
 
+    protected abstract val base: String
+    /** Membuka sambungan lebih awal, selagi perintahnya masih diucapkan. Tidak mengirim apa pun tentang pengguna. */
+    fun warm() { runCatching { val c = URL(base).openConnection() as HttpURLConnection; c.requestMethod = "HEAD"; c.connectTimeout = 4000; c.readTimeout = 4000; c.responseCode; (c.errorStream ?: c.inputStream)?.close() } }
+
     protected fun post(url: String, header: String, body: JSONObject, extra: Map<String, String> = emptyMap()): JSONObject = try { raw(url, header, body, extra) } catch (e: Refused) { throw BrainError(explain(e.code, e.body)) }
 
     protected fun raw(url: String, header: String, body: JSONObject, extra: Map<String, String> = emptyMap()): JSONObject {
@@ -49,7 +53,7 @@ abstract class Wire(private val key: () -> String?) {
     protected fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 }
 
-class ClaudeWire(key: () -> String?, private val base: String = "https://api.anthropic.com") : Wire(key) {
+class ClaudeWire(key: () -> String?, override val base: String = "https://api.anthropic.com") : Wire(key) {
     override fun text(s: String): JSONObject = JSONObject().put("type", "text").put("text", s)
     override fun result(a: Ask, o: Outcome): JSONObject = JSONObject().put("type", "tool_result").put("tool_use_id", a.id).put("content", o.result).apply { if (o.failed) put("is_error", true) }
     override fun user(parts: JSONArray): JSONObject = JSONObject().put("role", "user").put("content", parts)
@@ -80,7 +84,7 @@ class ClaudeWire(key: () -> String?, private val base: String = "https://api.ant
     companion object { const val MODEL = "claude-haiku-5-5" }
 }
 
-class GeminiWire(key: () -> String?, private val base: String = "https://generativelanguage.googleapis.com") : Wire(key) {
+class GeminiWire(key: () -> String?, override val base: String = "https://generativelanguage.googleapis.com") : Wire(key) {
     private var model = MODEL
     /** Berpikir sesedikit mungkin supaya cepat; dilepas kalau modelnya tidak mengenal pengaturan ini. */
     private var minimal = true
