@@ -10,6 +10,9 @@ object Prefs {
     fun app(c: Context, slot: Int): String? = p(c).getString("app$slot", null)
     fun setApp(c: Context, slot: Int, pkg: String?) = p(c).edit().putString("app$slot", pkg).apply()
 
+    fun voiceLimit(c: Context) = p(c).getFloat("suara", VoiceBook.NORMAL)
+    fun setVoiceLimit(c: Context, v: Float) = p(c).edit().putFloat("suara", v).apply()
+
     fun intent(c: Context, slot: Int): Intent? {
         val pm = c.packageManager
         app(c, slot)?.let { chosen -> pm.getLaunchIntentForPackage(chosen)?.let { return it } }

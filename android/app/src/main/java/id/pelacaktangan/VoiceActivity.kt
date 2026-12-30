@@ -29,7 +29,7 @@ class VoiceActivity : Screen() {
 
         text("Persiapan", 20f, INK, true, top = 26)
         step("Izin mikrofon", if (mic) "Sudah diizinkan" else "Untuk mendengar perintahmu", mic, "Izinkan") { ask("mic", Manifest.permission.RECORD_AUDIO) }
-        step("Contoh suaramu", if (book.ready) "Sudah direkam" else "Baca ${SENTENCES.size} kalimat pendek, sekitar satu menit", book.ready, "Rekam") { if (mic) record() else ask("mic", Manifest.permission.RECORD_AUDIO) }
+        step("Contoh suaramu", if (book.ready) "Sudah direkam" else "Baca ${SENTENCES.size} kalimat pendek, sekitar satu menit. Pengguna versi lama perlu merekam ulang", book.ready, "Rekam") { if (mic) record() else ask("mic", Manifest.permission.RECORD_AUDIO) }
         step("Kontak dan telepon", if (people) "Sudah diizinkan" else "Untuk mencari nama dan langsung menelepon", people, "Izinkan") { ask("people", Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE) }
         step("Izin aksesibilitas", if (control) "Sudah aktif" else "Untuk membuka aplikasi dari latar belakang", control, "Buka") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         step("Tetap hidup saat layar mati", if (awake) "Sudah diizinkan" else "Supaya tidak dimatikan penghemat baterai", awake, "Izinkan") { keepAwake() }
@@ -46,7 +46,8 @@ class VoiceActivity : Screen() {
 
         if (book.ready) {
             text("Coba", 20f, INK, true, top = 28)
-            text("Perintah hanya ditampilkan, tidak dijalankan. Minta juga temanmu mencoba, seharusnya ditolak.", 15f, MUTED, top = 4)
+            text("Perintah hanya ditampilkan, tidak dijalankan. Kalau suaramu ditolak, ketuk “Itu memang saya” supaya asisten belajar. Minta juga temanmu mencoba, seharusnya ditolak.", 15f, MUTED, top = 4)
+            row("Ketelitian suara", level(book.limit), CYAN) { pickLevel() }
             button("Coba bicara", true) { trial() }
             button("Rekam ulang suara saya") { record() }
             button("Hapus rekaman suara") { confirm("Hapus rekaman suara? Asisten akan berhenti mendengarkan.") { stopService(Intent(this, ListenService::class.java)); VoiceStore.save(this, emptyList()); build() } }
@@ -92,17 +93,33 @@ class VoiceActivity : Screen() {
                 VoiceEngine.get(this).let { synchronized(it) { it.recognizer = r; it.hints = Interpreter.hints(apps, people) } }
                 ui(id) {
                     show("Coba bicara", "Ucapkan perintah setelah bergetar")
-                    listen(id, book) { h, _ ->
+                    listen(id, book) { h, engine ->
                         val w = h?.text?.let(brain::understand)
                         ui(id) {
                             show(if (h == null) "Tidak terdengar" else if (!h.owner) "Bukan suaramu" else describe(w),
-                                if (h == null) "Coba lebih dekat ke mikrofon." else (h.text?.let { "Terdengar: “${it.lowercase()}”\n" } ?: "") + "Kemiripan suara %.2f (minimal %.2f)\nWaktu berpikir %.1f detik".format(h.similarity, book.limit, h.lateMs / 1000f))
+                                if (h == null) "Coba lebih dekat ke mikrofon." else (h.text?.let { "Terdengar: “${it.lowercase()}”\n" } ?: "") + "Kecocokan suara %.2f (minimal %.2f)\nWaktu berpikir %.1f detik".format(h.score, book.limit, h.lateMs / 1000f))
+                            dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                                visibility = if (h != null && !h.owner) android.view.View.VISIBLE else android.view.View.GONE
+                                setOnClickListener { learn(engine, h!!) }
+                            }
                         }
                     }
                 }
             } catch (e: Throwable) { failed(id, e) }
         }
     }
+
+    /** Ditolak padahal pemilik: ucapan itu ikut dijadikan contoh. */
+    private fun learn(engine: VoiceEngine, h: Heard) {
+        close()
+        worker.execute {
+            VoiceStore.save(this, VoiceStore.load(this).samples + engine.sample("tambahan", h.audio))
+            runOnUiThread { if (!isFinishing) { android.widget.Toast.makeText(this, "Dipelajari. Coba lagi.", android.widget.Toast.LENGTH_SHORT).show(); build() } }
+        }
+    }
+
+    private fun level(v: Float) = LEVELS.minByOrNull { kotlin.math.abs(it.second - v) }!!.first
+    private fun pickLevel() { AlertDialog.Builder(this).setTitle("Ketelitian").setItems(LEVELS.map { "${it.first}: ${it.third}" }.toTypedArray()) { _, i -> VoiceStore.setLimit(this, LEVELS[i].second); build() }.show() }
 
     private fun describe(w: Wish?) = when (w) {
         null -> "Bukan perintah"
@@ -140,8 +157,9 @@ class VoiceActivity : Screen() {
 
     private fun show(title: String, body: String) {
         val d = dialog
-        if (d != null && d.isShowing) { d.setTitle(title); d.setMessage(body); return }
-        dialog = AlertDialog.Builder(this).setTitle(title).setMessage(body).setNegativeButton("Tutup", null).setOnDismissListener { session++ }.show()
+        if (d != null && d.isShowing) { d.setTitle(title); d.setMessage(body); d.getButton(AlertDialog.BUTTON_POSITIVE)?.visibility = android.view.View.GONE; return }
+        dialog = AlertDialog.Builder(this).setTitle(title).setMessage(body).setNegativeButton("Tutup", null).setPositiveButton("Itu memang saya", null).setOnDismissListener { session++ }.show()
+            .apply { getButton(AlertDialog.BUTTON_POSITIVE)?.visibility = android.view.View.GONE }
     }
     private fun close() { dialog?.dismiss(); dialog = null }
     private fun confirm(s: String, yes: () -> Unit) { AlertDialog.Builder(this).setMessage(s).setPositiveButton("Hapus") { _, _ -> yes() }.setNegativeButton("Batal", null).show() }
@@ -151,6 +169,7 @@ class VoiceActivity : Screen() {
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 
     private companion object {
+        val LEVELS = listOf(Triple("Longgar", VoiceBook.LOOSE, "jarang menolakmu"), Triple("Normal", VoiceBook.NORMAL, "seimbang"), Triple("Ketat", VoiceBook.STRICT, "jarang menerima orang lain"))
         val SENTENCES = listOf("Buka WhatsApp", "Tolong buka kamera", "Telepon Ibu di WhatsApp", "Putar musik kesukaan saya", "Kembali ke layar utama", "Geser ke atas sedikit lagi",
             "Buka Instagram sekarang", "Lagu berikutnya", "Besok pagi saya mau pergi ke kampus", "Selamat pagi, apa kabar hari ini")
     }

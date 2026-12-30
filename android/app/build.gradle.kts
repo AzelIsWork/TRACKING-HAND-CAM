@@ -12,8 +12,8 @@ android {
         applicationId = "id.pelacaktangan"
         minSdk = 28
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
@@ -48,7 +48,7 @@ val copyModel = tasks.register<Copy>("copyModel") {
 val sherpa = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 val voiceFiles = mapOf(
     "sherpa-onnx-1.12.26.aar" to ("$sherpa/v1.12.26/sherpa-onnx-1.12.26.aar" to "166b107c707771ceb9a97b9d02e07d47ddd116d1ae22e72aa7ffcbb1f735408f"),
-    "voice/speaker.onnx" to ("$sherpa/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx" to "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"),
+    "voice/speaker.onnx" to ("$sherpa/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx" to "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"),
     "voice/vad.onnx" to ("$sherpa/asr-models/silero_vad.onnx" to "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
 )
 val fetchVoice = tasks.register("fetchVoice") {

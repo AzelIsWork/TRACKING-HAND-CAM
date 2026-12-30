@@ -105,7 +105,7 @@ class ListenService : Service() {
     }
 
     private fun heard(h: Heard, w: Wish?) {
-        Log.i(TAG, "mirip=${h.similarity} pemilik=${h.owner} tunggu=${h.lateMs}ms")
+        Log.i(TAG, "nilai=${h.score} pemilik=${h.owner} tunggu=${h.lateMs}ms")
         if (!h.owner) return
         // Selama jeda sebelum menelepon, ucapan apa pun dari pemilik berarti batal.
         if (pending != null) { pending = null; main.removeCallbacks(dial); say("Dibatalkan"); if (w == null) return }

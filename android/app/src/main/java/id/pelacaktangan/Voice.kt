@@ -17,27 +17,34 @@ import java.util.Locale
 
 /** Yang disimpan hanya ciri suara, bukan rekamannya, dan hanya di penyimpanan pribadi aplikasi. */
 object VoiceStore {
-    private const val VERSION = 1
+    private const val VERSION = 2 // 1 memakai model sidik suara lama yang angkanya tidak bisa dibandingkan
     private var cache: VoiceBook? = null
+    private var others: List<FloatArray>? = null
     private fun file(c: Context) = File(c.filesDir, "suara.bin")
 
     @Synchronized fun load(c: Context): VoiceBook = cache ?: runCatching {
         DataInputStream(file(c).inputStream().buffered()).use { i ->
             check(i.readInt() == VERSION)
             fun floats() = FloatArray(i.readInt()) { i.readFloat() }
-            // Versi 1.3 juga menyimpan ciri bunyi tiap perintah; sekarang tidak dipakai lagi.
-            VoiceBook(List(i.readInt()) { val p = i.readUTF(); repeat(i.readInt()) { floats() }; Sample(p, floats()) })
+            List(i.readInt()) { Sample(i.readUTF(), floats()) }
         }
-    }.getOrElse { VoiceBook(emptyList()) }.also { cache = it }
+    }.getOrElse { emptyList() }.let { book(c, it) }.also { cache = it }
+
+    private fun book(c: Context, s: List<Sample>): VoiceBook {
+        val o = others ?: VoiceBook.unpack(c.assets.open("orang_lain.bin").use { it.readBytes() }).also { others = it }
+        return VoiceBook(s, o, Prefs.voiceLimit(c))
+    }
+
+    @Synchronized fun setLimit(c: Context, v: Float) { val s = load(c).samples; Prefs.setVoiceLimit(c, v); cache = book(c, s) }
 
     @Synchronized fun save(c: Context, samples: List<Sample>) {
         val tmp = File(c.filesDir, "suara.tmp")
         DataOutputStream(tmp.outputStream().buffered()).use { o ->
             o.writeInt(VERSION); o.writeInt(samples.size)
-            for (s in samples) { o.writeUTF(s.phrase); o.writeInt(0); o.writeInt(s.print.size); s.print.forEach(o::writeFloat) }
+            for (s in samples) { o.writeUTF(s.phrase); o.writeInt(s.print.size); s.print.forEach(o::writeFloat) }
         }
         check(tmp.renameTo(file(c)))
-        cache = VoiceBook(samples)
+        cache = book(c, samples)
     }
 }
 
@@ -79,7 +86,7 @@ class Recognizer(dir: File) {
 }
 
 /** Hasil satu ucapan. [text] null kalau bukan suara pemilik atau pengenal tidak dipakai. */
-class Heard(val audio: FloatArray, val similarity: Float, val owner: Boolean, val text: String?, val lateMs: Long)
+class Heard(val audio: FloatArray, val score: Float, val owner: Boolean, val text: String?, val lateMs: Long)
 
 /** Memotong aliran suara menjadi ucapan, memeriksa pemiliknya, lalu mengenali kalimatnya. Dipakai dari satu thread. */
 class VoiceEngine(vad: () -> Vad, speaker: () -> SpeakerEmbeddingExtractor) {
@@ -112,14 +119,14 @@ class VoiceEngine(vad: () -> Vad, speaker: () -> SpeakerEmbeddingExtractor) {
         if (!ignore) {
             kept.addLast(x); talk?.add(x)
             // Orang lain ditinggalkan di tengah kalimat supaya baterai tidak habis untuk obrolan sekitar.
-            if (book != null && !checked && voiced >= EARLY) { checked = true; if (book.similarity(print(join())) < book.limit - .15f) ignore = true }
+            if (book != null && !checked && voiced >= EARLY) { checked = true; if (book.score(print(join())) < book.limit - .15f) ignore = true }
             if (kept.size > LONGEST) ignore = true
             if (ignore) { talk?.close(); talk = null; kept.clear() }
         }
         if (quiet < HANG) return null
         val t0 = System.nanoTime()
         val r = if (ignore || voiced < 6) null else {
-            val all = join(); val s = book?.similarity(print(all)) ?: 1f; val mine = book == null || s >= book.limit
+            val all = join(); val s = book?.score(print(all)) ?: 1f; val mine = book == null || s >= book.limit
             Heard(all, s, mine, if (mine) talk?.finish() else null, (System.nanoTime() - t0) / 1_000_000)
         }
         reset()

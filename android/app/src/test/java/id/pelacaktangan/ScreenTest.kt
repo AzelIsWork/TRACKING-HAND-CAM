@@ -37,11 +37,11 @@ class ScreenTest {
 
     @Test fun voiceScreenAndStore() {
         val c = RuntimeEnvironment.getApplication()
-        val x = Sample("Kembali", floatArrayOf(.6f, .8f))
+        val x = Sample("Kembali", FloatArray(192) { if (it == 1) .8f else 0f })
         VoiceStore.save(c, List(10) { x })
         VoiceStore::class.java.getDeclaredField("cache").apply { isAccessible = true }.set(null, null) // paksa baca dari berkas
         val r = VoiceStore.load(c).samples
-        assertEquals(10, r.size); assertEquals("Kembali", r[2].phrase); assertEquals(.8f, r[2].print[1])
+        assertEquals(10, r.size); assertEquals("Kembali", r[2].phrase); VoiceStore.setLimit(c, VoiceBook.STRICT); assertEquals(VoiceBook.STRICT, VoiceStore.load(c).limit); assertEquals(10, VoiceStore.load(c).samples.size); VoiceStore.setLimit(c, VoiceBook.NORMAL); assertEquals(.8f, r[2].print[1])
         val a = Robolectric.buildActivity(VoiceActivity::class.java).setup().get()
         val list = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0)
         list.setBackgroundColor(0xFF03090F.toInt()); layout(list, 720, 0); save(list, "suara")

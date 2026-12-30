@@ -43,7 +43,7 @@ Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk da
 
 **Perintah suara** berjalan sebagai layanan terpisah yang mendengarkan terus, juga saat layar mati, dan hanya menurut pada pemiliknya. Contoh: "buka WhatsApp", "buka IG", "telepon Munawir Abdi di WhatsApp".
 
-1. Suara dipotong per ucapan (Silero VAD) dan sidik suaranya dibandingkan dengan 10 kalimat contoh pemilik (CAM++ dari 3D-Speaker).
+1. Suara dipotong per ucapan (Silero VAD) dan sidik suaranya dibandingkan dengan 10 kalimat contoh pemilik dan dengan sidik suara orang umum (CAM++ dari 3D-Speaker). Pembanding di `orang_lain.bin` dihitung dari rekaman publik FLEURS dan Speech Commands (CC BY 4.0).
 2. Kalimatnya dikenali di HP oleh model PengChengStarling lewat sherpa-onnx, dengan petunjuk nama aplikasi dan kontak.
 3. `Interpreter.kt` mencocokkan bunyinya dengan aplikasi terpasang, kontak, dan perintah tetap. Kalau dua kontak sama miripnya, asisten bertanya.
 
