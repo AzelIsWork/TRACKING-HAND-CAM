@@ -39,7 +39,11 @@ Buka tautannya di Chrome atau Safari, bukan browser bawaan aplikasi seperti Inst
 
 Folder `android/` berisi aplikasi Android 9 ke atas untuk mengendalikan HP dengan gestur lewat kamera depan: kursor, buka aplikasi, media, dan presentasi. Daftar gestur ada di layar utama aplikasi.
 
-Aplikasi ini memakai izin kamera dan aksesibilitas (untuk mengetuk dan menggeser). Isi layar tidak dibaca, dan aplikasi tidak punya izin internet.
+Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk dan menggeser). Isi layar tidak dibaca, dan aplikasi tidak punya izin internet.
+
+**Perintah suara** hanya menurut pada pemiliknya. Pemilik merekam tiap perintah tiga kali; ucapan lalu dicocokkan dengan rekaman itu (DTW atas MFCC) dan sidik suaranya diperiksa (model CAM++ dari 3D-Speaker lewat sherpa-onnx). Yang disimpan hanya ciri suara, di penyimpanan pribadi aplikasi. Ini penyaring, bukan pengaman setingkat kunci layar.
+
+Saat pertama kali dibuat, Gradle mengunduh library dan model suara (sekitar 70 MB, Apache 2.0 dan MIT) ke `android/app/libs/`.
 
 Membuat APK (perlu JDK 17 ke atas, Android SDK 35, dan Gradle 8.14):
 

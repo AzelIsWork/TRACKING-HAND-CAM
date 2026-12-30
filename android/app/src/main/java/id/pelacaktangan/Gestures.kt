@@ -13,13 +13,16 @@ enum class Gesture(val label: String) {
 }
 
 /** [open] = tangan terbuka, walau satu-dua jari salah terbaca karena gambar kabur. */
-class Hand(val gesture: Gesture, val pinching: Boolean, val indexUp: Boolean, val open: Boolean = gesture == Gesture.PALM)
+class Hand(val gesture: Gesture, val pinching: Boolean, val indexUp: Boolean, val open: Boolean = gesture == Gesture.PALM,
+    /** Jempol dan telunjuk pasti bersentuhan, bukan hanya berdekatan. */
+    val firm: Boolean = true
+)
 
 /** Aturan gestur, sama dengan js/gestures.js di versi web. */
 object Gestures {
     private const val PINCH_TOUCH = 0.25f // pasti bersentuhan
-    private const val PINCH_ON = 0.38f    // hampir bersentuhan, asalkan telunjuk menekuk
-    private const val PINCH_OFF = 0.52f
+    private const val PINCH_ON = 0.32f    // hampir bersentuhan, asalkan telunjuk menekuk
+    private const val PINCH_OFF = 0.45f
 
     private fun dist(a: P, b: P): Float {
         val x = a.x - b.x; val y = a.y - b.y; val z = a.z - b.z
@@ -43,7 +46,7 @@ object Gestures {
             dist(w[4], w[17]) > dist(w[3], w[17]) * 1.05f && dist(w[4], w[5]) > palm * 0.42f
         val gap = dist(w[4], w[8]) / palm
         // Saat mengepal, jempol juga dekat telunjuk. Bedanya, ujung telunjuk terlipat ke pangkalnya.
-        val indexOut = dist(w[8], w[5]) > palm * 0.33f
+        val indexOut = dist(w[8], w[5]) > palm * 0.40f
         val bent = bend(w[5], w[6], w[7]) > 15
         val pinching = indexOut && gap < (if (wasPinching) PINCH_OFF else if (bent) PINCH_ON else PINCH_TOUCH)
         val count = listOf(t, i, m, r, p).count { it }
@@ -59,6 +62,6 @@ object Gestures {
             i && m && count == 2 -> Gesture.VICTORY
             else -> Gesture.OTHER
         }
-        return Hand(g, pinching, i && !m && !r && !p, !pinching && count >= 3)
+        return Hand(g, pinching, i && !m && !r && !p, !pinching && count >= 3, gap < PINCH_TOUCH)
     }
 }

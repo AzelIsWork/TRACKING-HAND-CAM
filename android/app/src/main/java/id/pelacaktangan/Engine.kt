@@ -15,7 +15,8 @@ sealed interface Command {
     data class Swipe(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val ms: Long) : Command
     data object Back : Command
     data object Home : Command
-    data class OpenApp(val slot: Int) : Command // 0 Damai, 1 Metal, 2 Telepon
+    data class OpenApp(val slot: Int) : Command // 0 Damai, 1 Metal, 2 hanya lewat suara
+    data object Listen : Command
     data object PlayPause : Command
     data object NextTrack : Command
     data object PrevTrack : Command
@@ -50,6 +51,8 @@ class Engine {
     private var lastSeen = -1L
     private var pinchAt = 0L
     private var pinchDead = false
+    private var pinchMaybe = false
+    private var okSeen = false
     /** Sedang membawa benda. */
     var grabbing = false; private set
     /** Lebar : tinggi gambar kamera. */
@@ -158,6 +161,8 @@ class Engine {
         // Mengambil dengan mengepal: harus membidik dulu, supaya kepalan biasa tidak terhitung.
         if (hand.gesture == Gesture.FIST) {
             if (fistAt == 0L) fistAt = now
+            // Jari sempat terlihat mencubit saat tangan menutup: itu bukan ketukan.
+            pinchStart = null; pinchDead = true
             if (fistAt - aimAt <= AIM_MS && now - fistAt >= FIST_MS) return grab(now, px, py, out)
         } else {
             fistAt = 0
@@ -167,20 +172,19 @@ class Engine {
         val start = pinchStart
         if (hand.pinching) {
             // Jeda singkat setelah ketukan: satu frame salah baca tidak boleh jadi ketuk dua kali.
-            if (start == null) { if (!pinchDead && now - tapAt >= RETAP_MS) { pinchStart = cursorX to cursorY; pinchAt = now }; return }
-            val moved = hypot(cursorX - start.first, cursorY - start.second)
-            // Oke yang ditahan artinya ganti mode, jadi tidak dianggap mengambil.
-            if (hand.gesture != Gesture.OK && moved <= MOVE_MIN && now - pinchAt >= GRAB_MS) {
-                cursorX = start.first; cursorY = start.second
-                grab(now, px, py, out)
-            }
+            if (hand.gesture == Gesture.OK) okSeen = true
+            if (start != null || pinchDead || now - tapAt < RETAP_MS) return
+            // Kalau jarinya baru berdekatan, tunggu satu frame lagi untuk memastikan.
+            if (!hand.firm && !pinchMaybe) { pinchMaybe = true; return }
+            pinchStart = cursorX to cursorY; pinchAt = now; okSeen = hand.gesture == Gesture.OK
         } else {
-            pinchDead = false
+            pinchMaybe = false
+            if (hand.gesture != Gesture.FIST) pinchDead = false
             if (start != null) {
                 val ms = now - pinchAt
                 val moved = hypot(cursorX - start.first, cursorY - start.second)
                 if (moved > MOVE_MIN) out += Command.Swipe(start.first, start.second, cursorX, cursorY, ms.coerceIn(180, 600))
-                else if (ms < GRAB_MS + 100) out += Command.Tap(start.first, start.second)
+                else if (ms < if (okSeen) TAP_OK_MS else TAP_MAX_MS) out += Command.Tap(start.first, start.second)
                 pinchStart = null; tapAt = now
             }
         }
@@ -207,7 +211,7 @@ class Engine {
         }
         if (openAt == 0L) openAt = now
         if (now - openAt < DROP_MS) return // satu frame salah baca tidak menjatuhkan benda
-        grabbing = false; fistAt = 0; pinchDead = false; tapAt = now; fired = true
+        grabbing = false; fistAt = 0; pinchDead = false; tapAt = now + 300; fired = true // tangan yang membuka bisa sekilas mirip cubit
         swing.clear(); fx.clear(); fy.clear()
         out += Command.GrabEnd(cursorX, cursorY)
     }
@@ -224,12 +228,13 @@ class Engine {
                 Gesture.PINCH -> Command.PlayPause
                 Gesture.VICTORY -> Command.NextTrack
                 Gesture.HORNS -> Command.PrevTrack
+                Gesture.CALL -> Command.Listen
                 else -> null
             }
             Mode.CURSOR, Mode.SLIDES -> when (g) {
                 Gesture.VICTORY -> Command.OpenApp(0)
                 Gesture.HORNS -> Command.OpenApp(1)
-                Gesture.CALL -> Command.OpenApp(2)
+                Gesture.CALL -> Command.Listen
                 Gesture.THUMB_UP -> if (mode == Mode.CURSOR) Command.Back else Command.Slide(true)
                 Gesture.THUMB_DOWN -> if (mode == Mode.CURSOR) Command.Home else Command.Slide(false)
                 else -> null
@@ -237,7 +242,7 @@ class Engine {
         }
         if (c == null || fired) return
         // Membuka aplikasi butuh ditahan lebih lama karena akibatnya lebih besar.
-        val need = if (c is Command.OpenApp) OPEN_MS else FIRE_MS
+        val need = if (c is Command.OpenApp || c == Command.Listen) OPEN_MS else FIRE_MS
         hold = (held / need.toFloat()).coerceIn(0f, 1f)
         if (held >= need) { fired = true; hold = 0f; out += c }
     }
@@ -255,7 +260,8 @@ class Engine {
         const val OPEN_MS = 700L
         const val REPEAT_MS = 350L
         const val LOST_MS = 350L
-        const val GRAB_MS = 500L
+        const val TAP_MAX_MS = 900L
+        const val TAP_OK_MS = 500L // Oke yang ditahan lebih lama artinya mau ganti mode
         const val GRAB_LOST_MS = 700L
         const val FIST_MS = 250L
         const val AIM_MS = 700L

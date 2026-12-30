@@ -40,12 +40,18 @@ class EngineTest {
         val s = (play(Gesture.PINCH, 700, .5f, .7f, .5f, .35f) + play(Gesture.POINT, 200, .5f, .35f)).single() as Command.Swipe
         assertTrue("$s", s.y1 - s.y2 > .3f)
     }
-    @Test fun heldPinchGrabsCarriesAndDrops() {
-        wake(); play(Gesture.POINT, 1000, .4f, .4f)
-        val c = play(Gesture.PINCH, 800, .4f, .4f) + play(Gesture.PINCH, 1500, .4f, .4f, .6f, .6f) + play(Gesture.POINT, 400, .6f, .6f)
-        val a = c.first() as Command.GrabStart; val b = c.last() as Command.GrabEnd
-        assertTrue("$c", c.drop(1).dropLast(1).all { it is Command.GrabMove }); assertTrue("$a $b", b.x - a.x > .25f && b.y - a.y > .25f)
-        assertTrue(play(Gesture.POINT, 500, .6f, .6f).isEmpty())
+    @Test fun heldPinchNeverGrabs() { wake(); play(Gesture.POINT, 500); assertTrue((play(Gesture.PINCH, 2000) + play(Gesture.POINT, 300)).isEmpty()) }
+    @Test fun closingHandThroughPinchGrabsWithoutTapping() {
+        wake(); play(Gesture.POINT, 500)
+        val c = play(Gesture.PINCH, 200) + play(Gesture.FIST, 600); assertTrue("$c", c.first() is Command.GrabStart)
+        val d = play(Gesture.PINCH, 100) + play(Gesture.OTHER, 200) + play(Gesture.PINCH, 100) + play(Gesture.OTHER, 300)
+        assertTrue("$d", d.none { it is Command.Tap || it is Command.Swipe } && d.count { it is Command.GrabEnd } == 1)
+    }
+    @Test fun loosePinchNeedsTwoFrames() {
+        wake(); play(Gesture.POINT, 500)
+        fun loose() = Hand(Gesture.PINCH, true, false, false, firm = false)
+        t += 100; val a = e.update(t, loose(), .5f, .5f) + play(Gesture.POINT, 300); assertTrue("$a", a.isEmpty())
+        val b = (1..3).flatMap { t += 100; e.update(t, loose(), .5f, .5f) } + play(Gesture.POINT, 200); assertTrue("$b", b.single() is Command.Tap)
     }
     @Test fun fistGrabsWhereAimedWithoutJumping() {
         wake(); play(Gesture.POINT, 1000, .5f, .5f)
@@ -76,7 +82,7 @@ class EngineTest {
         wake(); assertTrue(play(Gesture.VICTORY, 500).isEmpty())
         assertEquals(listOf(Command.OpenApp(0)), play(Gesture.VICTORY, 3000)); play(Gesture.OTHER, 300)
         assertEquals(listOf(Command.OpenApp(1)), play(Gesture.HORNS, 1200)); play(Gesture.OTHER, 300)
-        assertEquals(listOf(Command.OpenApp(2)), play(Gesture.CALL, 1200))
+        assertEquals(listOf(Command.Listen), play(Gesture.CALL, 3000))
     }
     @Test fun thumbsPerMode() {
         wake(); assertEquals(listOf(Command.Back), play(Gesture.THUMB_UP, 1000)); play(Gesture.OTHER, 300)

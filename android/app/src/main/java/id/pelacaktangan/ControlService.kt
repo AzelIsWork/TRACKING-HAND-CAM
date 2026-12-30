@@ -104,7 +104,7 @@ class ControlService : AccessibilityService() {
             Command.PrevTrack -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             is Command.Volume -> getSystemService(AudioManager::class.java).adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, if (cmd.up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
-            Command.Changed -> Unit
+            Command.Listen, Command.Changed -> Unit // ditangani TrackerService
         }
     }
 

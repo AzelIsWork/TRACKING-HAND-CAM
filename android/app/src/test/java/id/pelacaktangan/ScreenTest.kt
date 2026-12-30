@@ -35,6 +35,19 @@ class ScreenTest {
         assertTrue(list.height > 1600)
     }
 
+    @Test fun voiceScreenAndStore() {
+        val c = RuntimeEnvironment.getApplication()
+        val x = Sample("BACK", arrayOf(floatArrayOf(1f, 2f), floatArrayOf(3f, 4f)), floatArrayOf(.6f, .8f))
+        VoiceStore.save(c, listOf(x, x, x))
+        VoiceStore::class.java.getDeclaredField("cache").apply { isAccessible = true }.set(null, null) // paksa baca dari berkas
+        val r = VoiceStore.load(c).samples
+        assertEquals(3, r.size); assertEquals("BACK", r[2].command); assertEquals(4f, r[2].features[1][1]); assertEquals(.8f, r[2].print[1])
+        val a = Robolectric.buildActivity(VoiceActivity::class.java).setup().get()
+        val list = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0)
+        list.setBackgroundColor(0xFF03090F.toInt()); layout(list, 720, 0); save(list, "suara")
+        VoiceStore.save(c, emptyList())
+    }
+
     @Test fun miniWindow() {
         val c = RuntimeEnvironment.getApplication(); var taps = 0
         val pts = javaClass.getResource("/hands.txt")!!.readText().lines().first { it.startsWith("pointing_up ") }.split(' ').drop(1).take(21)
