@@ -42,10 +42,16 @@ class VoiceActivity : Screen() {
         text(if (run) "Sedang mendengarkan. Saat layar ini terbuka mikrofonnya istirahat, jadi keluar dulu lalu bicara." else if (book.ready && control && mic) "Pertama kali butuh sekitar satu menit untuk menyiapkan model." else "Selesaikan persiapan di atas dulu.", 14f, MUTED, top = 8)
 
         text("Otak AI", 20f, INK, true, top = 28)
-        val ai = Secret.has(this)
-        step("Kunci AI Claude", if (ai) "Terpasang" else "Supaya Insan paham semua perintah dan bisa diajak ngobrol", ai, "Pasang") { askKey() }
-        text("Perintah dasar tetap jalan tanpa internet. Selain itu, tulisan perintahmu (bukan rekaman suara) dikirim ke Anthropic. Kalau perintahnya perlu melihat layar, tulisan di layar saat itu ikut dikirim. Aplikasi bank, dompet digital, dan kolom sandi tidak dibaca. Pemakaian dibayar dari saldo akunmu.", 14f, MUTED, top = 8)
-        if (ai) { button("Ganti kunci AI") { askKey() }; button("Hapus kunci AI") { confirm("Hapus kunci AI dari HP ini?") { Secret.set(this, null); build() } } }
+        val p = Prefs.provider(this); val ai = Secret.has(this, p); val screen = Prefs.screen(this, p)
+        row("AI yang dipakai", "${p.label} (${p.price.substringBefore(',')})", CYAN) { pickAi() }
+        step("Kunci ${p.label}", if (ai) "Terpasang" else "Supaya Insan paham perintah bebas dan bisa diajak ngobrol", ai, "Pasang") { askKey(p) }
+        row("AI boleh membaca layar", if (screen) "Ya" else "Tidak", CYAN) {
+            if (screen) { Prefs.setScreen(this, p, false); build() }
+            else confirm("Kalau dinyalakan, tulisan di layar ikut dikirim ke ${p.company} saat perintahmu membutuhkannya, termasuk isi chat yang sedang terbuka.${if (p == Provider.GEMINI) " Di versi gratis, Google bisa memakainya untuk mengembangkan produknya." else ""}", "Nyalakan") { Prefs.setScreen(this, p, true); build() }
+        }
+        text("Perintah dasar tetap jalan tanpa internet. Selain itu, tulisan perintahmu, termasuk isi pesan yang kamu diktekan, dikirim ke ${p.company}. Rekaman suara tidak dikirim. " +
+            (if (p == Provider.GEMINI) "Di versi gratis, Google bisa memakai data itu untuk mengembangkan produknya, jadi jangan sebut hal rahasia." else "Pemakaian dibayar dari saldo akunmu.") + " Aplikasi bank, dompet digital, dan kolom sandi tidak pernah dibaca.", 14f, MUTED, top = 8)
+        if (ai) { button("Ganti kunci ${p.label}") { askKey(p) }; button("Hapus kunci ${p.label}") { confirm("Hapus kunci ${p.label} dari HP ini?") { Secret.set(this, p, null); build() } } }
 
         text("Contoh perintah", 20f, INK, true, top = 28)
         row("Insan, buka WhatsApp", "Aplikasi apa pun"); row("Insan, telepon Munawir di WhatsApp", "Nama kontak"); row("Insan, pasang alarm jam lima pagi", "Alarm dan timer"); row("Insan, nyalakan senter", "Senter, tangkap layar, kunci layar")
@@ -65,21 +71,26 @@ class VoiceActivity : Screen() {
         text("Pengenal suara ini penyaring, bukan pengganti kunci layar. Rekaman suaramu yang diputar ulang bisa saja lolos.", 14f, MUTED, top = 8)
     }
 
-    private fun askKey() {
-        val field = EditText(this).apply { hint = "sk-ant-…"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setPadding(dp(20), dp(16), dp(20), dp(16)) }
-        val d = AlertDialog.Builder(this).setTitle("Kunci AI Claude").setMessage("1. Ketuk “Buka situs”, lalu daftar atau masuk.\n2. Isi saldo di menu Billing.\n3. Buat kunci di menu API Keys, lalu salin.\n4. Tempel di sini.\n\nKunci disimpan terenkripsi di HP ini saja. Jangan bagikan ke siapa pun.")
+    private fun pickAi() { AlertDialog.Builder(this).setTitle("AI yang dipakai").setItems(Provider.entries.map { "${it.label}: ${it.price}" }.toTypedArray()) { _, i -> Prefs.setProvider(this, Provider.entries[i]); build() }.show() }
+
+    private fun askKey(p: Provider) {
+        val gemini = p == Provider.GEMINI
+        val field = EditText(this).apply { hint = "Tempel kunci di sini"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setPadding(dp(20), dp(16), dp(20), dp(16)) }
+        val steps = if (gemini) "1. Ketuk “Buka situs”, lalu masuk dengan akun Google.\n2. Buat kunci lewat tombol Create API key, lalu salin.\n3. Tempel di sini." else "1. Ketuk “Buka situs”, lalu daftar atau masuk.\n2. Isi saldo di menu Billing.\n3. Buat kunci di menu API Keys, lalu salin.\n4. Tempel di sini."
+        val d = AlertDialog.Builder(this).setTitle("Kunci ${p.label}").setMessage("$steps\n\nKunci disimpan terenkripsi di HP ini saja. Jangan bagikan ke siapa pun.")
             .setView(field).setPositiveButton("Simpan", null).setNegativeButton("Batal", null).setNeutralButton("Buka situs", null).show()
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.claude.com/settings/keys"))) } }
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.site))) } }
         val save = d.getButton(AlertDialog.BUTTON_POSITIVE)
         save.setOnClickListener {
             val k = field.text.toString().filterNot { it.isWhitespace() }
-            if (!k.startsWith("sk-ant-") || k.startsWith("sk-ant-admin")) { field.error = "Kunci API biasanya diawali sk-ant-api"; return@setOnClickListener }
+            if (gemini && (k.length < 20 || k.startsWith("sk-"))) { field.error = "Ini bukan kunci Gemini"; return@setOnClickListener }
+            if (!gemini && (!k.startsWith("sk-ant-") || k.startsWith("sk-ant-admin"))) { field.error = "Kunci Claude biasanya diawali sk-ant-api"; return@setOnClickListener }
             save.isEnabled = false; save.text = "Memeriksa…"
             Thread {
-                val wrong = try { Brain({ k }) { _, _ -> Outcome("") }.check(); null } catch (e: Exception) { if (e is BrainError) e.message else "Gagal memeriksa kunci" }
+                val wrong = try { p.wire { k }.check(); null } catch (e: Exception) { if (e is BrainError) e.message else "Gagal memeriksa kunci" }
                 runOnUiThread {
                     if (isFinishing || !d.isShowing) return@runOnUiThread
-                    if (wrong == null) { Secret.set(this, k); d.dismiss(); build() } else { save.isEnabled = true; save.text = "Simpan"; field.error = wrong }
+                    if (wrong == null) { Secret.set(this, p, k); d.dismiss(); build() } else { save.isEnabled = true; save.text = "Simpan"; field.error = wrong }
                 }
             }.start()
         }
@@ -191,7 +202,7 @@ class VoiceActivity : Screen() {
             .apply { getButton(AlertDialog.BUTTON_POSITIVE)?.visibility = android.view.View.GONE }
     }
     private fun close() { dialog?.dismiss(); dialog = null }
-    private fun confirm(s: String, yes: () -> Unit) { AlertDialog.Builder(this).setMessage(s).setPositiveButton("Hapus") { _, _ -> yes() }.setNegativeButton("Batal", null).show() }
+    private fun confirm(s: String, action: String = "Hapus", yes: () -> Unit) { AlertDialog.Builder(this).setMessage(s).setPositiveButton(action) { _, _ -> yes() }.setNegativeButton("Batal", null).show() }
 
     override fun onResume() { ListenService.paused = true; super.onResume() }
     override fun onStop() { ListenService.paused = false; session++; close(); super.onStop() }

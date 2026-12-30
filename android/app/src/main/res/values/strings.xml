@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Asisten Gestur</string>
-    <string name="service_info">Mengetuk, menggeser, kembali, dan ke Home sesuai gestur tanganmu. Isi layar hanya dibaca saat perintah suaramu membutuhkannya, misalnya mencari tombol. Kalau perintah itu dikerjakan AI, tulisan di layar saat itu dikirim ke Anthropic. Aplikasi bank, dompet digital, dan kolom sandi tidak dibaca.</string>
+    <string name="service_info">Mengetuk, menggeser, kembali, dan ke Home sesuai gestur tanganmu. Isi layar hanya dibaca saat perintah suaramu membutuhkannya, misalnya mencari tombol. Kalau AI kamu izinkan membaca layar, tulisan di layar saat itu dikirim ke penyedia AI pilihanmu. Aplikasi bank, dompet digital, dan kolom sandi tidak dibaca.</string>
 </resources>

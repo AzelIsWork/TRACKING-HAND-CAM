@@ -167,7 +167,7 @@ class ListenService : Service(), Host {
     fun onBubbleTap() { if (busy || speaker.talking) { cancel(); mood(Mood.NOTE, "Dibatalkan"); restSoon(2000) } else summon() }
 
     private fun cancel() {
-        job++; busy = false; graceful = false; brain.cancel(); speaker.stop(); which = null; openUntil = 0
+        job++; busy = false; graceful = false; brain?.cancel(); speaker.stop(); which = null; openUntil = 0
         main.removeCallbacks(expire); asking?.complete(""); asking = null
     }
 
@@ -243,11 +243,17 @@ class ListenService : Service(), Host {
         }
         if (!Secret.has(this)) return Reply(if ("telepon" in order) "Kontak itu tidak ketemu" else "Saya belum paham perintah itu. Pasang kunci AI di aplikasi supaya saya mengerti semua perintah")
         val now = SimpleDateFormat("EEEE d MMMM yyyy, HH.mm", Locale("id", "ID")).format(Date())
-        val said = brain.ask(order, "Waktu: $now") ?: return null
-        return Reply(said, chat = said.isNotEmpty() && brain.talking)
+        val ai = mind(); val said = ai.ask(order, "Waktu: $now") ?: return null
+        return Reply(said, chat = said.isNotEmpty() && ai.talking)
     }
 
-    private val brain by lazy { Brain({ Secret.get(this) }) { n, a -> hands.use(n, a) } }
+    @Volatile private var brain: Brain? = null
+    private var brainFor: Pair<Provider, Boolean>? = null
+    /** Dibuat ulang kalau pilihan AI berubah, supaya obrolan lama tidak terbawa ke penyedia lain. */
+    private fun mind(): Brain {
+        val p = Prefs.provider(this); val want = p to Prefs.screen(this, p)
+        return brain?.takeIf { brainFor == want } ?: Brain(p.wire { Secret.get(this, p) }, want.second) { n, a -> hands.use(n, a) }.also { brain = it; brainFor = want }
+    }
     private val hands by lazy { Hands(this, this) }
     private val work = Executors.newSingleThreadExecutor()
 

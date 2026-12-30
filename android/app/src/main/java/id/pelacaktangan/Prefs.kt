@@ -13,6 +13,13 @@ object Prefs {
     fun bubble(c: Context) = p(c).run { if (contains("gx")) android.graphics.Point(getInt("gx", 0), getInt("gy", 0)) else null }
     fun setBubble(c: Context, x: Int, y: Int) = p(c).edit().putInt("gx", x).putInt("gy", y).apply()
 
+    /** Yang gratis menjadi bawaan, kecuali kunci Claude sudah terpasang dari versi sebelumnya. */
+    fun provider(c: Context): Provider = p(c).getString("ai", null)?.let { n -> Provider.entries.firstOrNull { it.name == n } } ?: if (Secret.has(c, Provider.CLAUDE)) Provider.CLAUDE else Provider.GEMINI
+    fun setProvider(c: Context, v: Provider) = p(c).edit().putString("ai", v.name).apply()
+    /** Boleh mengirim tulisan di layar ke AI. Untuk Gemini mati dari awal, karena data versi gratis bisa dipakai Google. */
+    fun screen(c: Context, v: Provider) = p(c).getBoolean("layar_${v.name}", v == Provider.CLAUDE)
+    fun setScreen(c: Context, v: Provider, on: Boolean) = p(c).edit().putBoolean("layar_${v.name}", on).apply()
+
     fun voiceLimit(c: Context) = p(c).getFloat("suara", VoiceBook.NORMAL)
     fun setVoiceLimit(c: Context, v: Float) = p(c).edit().putFloat("suara", v).apply()
 

@@ -22,14 +22,14 @@ object Secret {
             generateKey()
         }
     }
-    fun has(c: Context) = prefs(c).contains(NAME)
-    fun get(c: Context): String? = runCatching {
-        val (iv, data) = (prefs(c).getString(NAME, null) ?: return null).split('.').map { Base64.decode(it, Base64.NO_WRAP) }
+    fun has(c: Context, p: Provider = Prefs.provider(c)) = prefs(c).contains(p.slot)
+    fun get(c: Context, p: Provider): String? = runCatching {
+        val (iv, data) = (prefs(c).getString(p.slot, null) ?: return null).split('.').map { Base64.decode(it, Base64.NO_WRAP) }
         Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.DECRYPT_MODE, vault(), GCMParameterSpec(128, iv)); doFinal(data).decodeToString() }
     }.getOrNull()
-    fun set(c: Context, key: String?) {
-        if (key == null) return prefs(c).edit().remove(NAME).apply()
+    fun set(c: Context, p: Provider, key: String?) {
+        if (key == null) return prefs(c).edit().remove(p.slot).apply()
         val x = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, vault()) }
-        prefs(c).edit().putString(NAME, listOf(x.iv, x.doFinal(key.toByteArray())).joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }).apply()
+        prefs(c).edit().putString(p.slot, listOf(x.iv, x.doFinal(key.toByteArray())).joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }).apply()
     }
 }
