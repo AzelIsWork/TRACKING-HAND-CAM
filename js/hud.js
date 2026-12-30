@@ -99,7 +99,7 @@ export function drawHand(c, pts, hand, now, still = false) {
 
 /** Label info di dekat tangan. `taken` = kotak yang sudah terpakai. */
 function drawTag(c, hand, pts, ring, xy, W, H, taken) {
-  const w = 164, h = 76, pad = 12;
+  const w = 188, h = 76, pad = 12;
   const top = 64, bottom = H - 92 - h;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   const L = Math.min(...xs, ring.o.x - ring.R), Rr = Math.max(...xs, ring.o.x + ring.R);
