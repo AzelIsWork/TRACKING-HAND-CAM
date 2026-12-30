@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Asisten Gestur</string>
+    <string name="service_info">Mengetuk, menggeser, kembali, dan ke Home sesuai gestur tanganmu. Tidak membaca isi layar dan tidak memakai internet.</string>
+</resources>

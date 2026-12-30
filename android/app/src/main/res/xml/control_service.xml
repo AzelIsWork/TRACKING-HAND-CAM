@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya boleh mengetuk/menggeser. Tidak meminta isi layar dan tidak menerima kejadian apa pun. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/service_info"
+    android:settingsActivity="id.pelacaktangan.MainActivity" />

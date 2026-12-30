@@ -1,0 +1,52 @@
+package id.pelacaktangan
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Memakai Android 10 dan ukuran layar Oppo A54. Gambar hasilnya disimpan di build/screens. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29], qualifiers = "w360dp-h800dp-xhdpi")
+class ScreenTest {
+    private fun save(v: View, name: String) {
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        File("build/screens").mkdirs(); File("build/screens/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun layout(v: View, w: Int, h: Int) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, if (h == 0) View.MeasureSpec.UNSPECIFIED else View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    @Test fun mainScreen() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val list = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0)
+        list.setBackgroundColor(0xFF03090F.toInt()); layout(list, 720, 0); save(list, "main")
+        assertTrue(list.height > 1600)
+    }
+
+    @Test fun miniWindow() {
+        val c = RuntimeEnvironment.getApplication(); var taps = 0
+        val pts = javaClass.getResource("/hands.txt")!!.readText().lines().first { it.startsWith("pointing_up ") }.split(' ').drop(1).take(21)
+            .map { it.split(',').let { p -> P(p[0].toFloat(), p[1].toFloat()) } }
+        val frame = Bitmap.createBitmap(320, 427, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF6B7A80.toInt()) }
+        val v = MiniView(c, { taps++ }) { _, _ -> }
+        for ((n, s) in listOf(
+            "mini_aktif" to Snapshot(frame, pts, true, Mode.CURSOR, "Menunjuk", 0f, false, 12, null),
+            "mini_jeda" to Snapshot(frame, pts, false, Mode.CURSOR, "Telapak terbuka", .6f, false, 11, null),
+            "mini_kamera" to Snapshot(null, null, true, Mode.SLIDES, null, 0f, false, 0, "Kamera dipakai"))) {
+            v.state = s; layout(v, 0, 0); save(v, n)
+        }
+        v.performClick(); assertEquals(1, taps)
+    }
+}

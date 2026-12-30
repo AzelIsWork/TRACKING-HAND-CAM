@@ -34,3 +34,18 @@ Buka tautannya di Chrome atau Safari, bukan browser bawaan aplikasi seperti Inst
 | `js/gestures.js` | Aturan gestur; ubah atau tambah gestur di sini |
 | `js/hud.js` | Semua gambar di layar; warna ada di baris atas |
 | `vendor/` | MediaPipe Tasks Vision 1.5.0 dan model (Apache 2.0), font Chakra Petch (OFL) |
+
+## Asisten Gestur (Android)
+
+Folder `android/` berisi aplikasi Android 9 ke atas untuk mengendalikan HP dengan gestur lewat kamera depan: kursor, buka aplikasi, media, dan presentasi. Daftar gestur ada di layar utama aplikasi.
+
+Aplikasi ini memakai izin kamera dan aksesibilitas (untuk mengetuk dan menggeser). Isi layar tidak dibaca, dan aplikasi tidak punya izin internet.
+
+Membuat APK (perlu JDK 17 ke atas, Android SDK 35, dan Gradle 8.14):
+
+```
+cd android
+gradle assembleRelease testReleaseUnitTest
+```
+
+Hasilnya di `android/app/build/outputs/apk/release/`. APK ditandatangani dengan kunci debug komputer pembuatnya; kalau dibuat di komputer lain, hapus dulu versi lama sebelum memasang yang baru.
