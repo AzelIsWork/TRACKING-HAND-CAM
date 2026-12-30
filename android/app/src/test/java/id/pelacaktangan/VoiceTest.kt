@@ -1,53 +1,57 @@
 package id.pelacaktangan
 
+import com.k2fsa.sherpa.onnx.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
-import java.util.Random
-import kotlin.math.PI
-import kotlin.math.sin
 
 class VoiceTest {
-    /** "Kata" buatan: deretan nada; [speed] mengubah tempo, [seed] derau latar. */
-    private fun word(vararg hz: Int, speed: Float = 1f, seed: Long = 1, gain: Float = .3f): FloatArray {
-        val r = Random(seed); val part = (3200 / speed).toInt(); var ph = 0.0
-        val x = FloatArray(hz.size * part) { i -> ph += 2 * PI * hz[i / part] / 16000; (gain * (sin(ph) + .5 * sin(3 * ph)) ).toFloat() }
-        return (FloatArray(3200) + x + FloatArray(4800)).also { for (i in it.indices) it[i] += (r.nextGaussian() * .002).toFloat() }
-    }
-    private val me = VoiceBook.unit(floatArrayOf(1f, .1f, 0f)); private val other = VoiceBook.unit(floatArrayOf(.1f, 1f, 0f))
-    private val a = intArrayOf(300, 900, 500); private val b = intArrayOf(1200, 400, 1800, 700)
-    private fun book() = VoiceBook(listOf(.9f, 1f, 1.1f).flatMapIndexed { i, s -> listOf(
-        Sample("A", Mfcc.features(word(*a, speed = s, seed = i + 2L))!!, me), Sample("B", Mfcc.features(word(*b, speed = s, seed = i + 9L))!!, me)) })
+    private fun pcm(f: File): FloatArray { val b = f.readBytes(); return FloatArray(b.size / 2) { ((b[it * 2].toInt() and 255) or (b[it * 2 + 1].toInt() shl 8)) / 32768f } }
+    private fun v(vararg f: Float) = VoiceBook.unit(f)
 
-    @Test fun recognisesOwnerDespiteTempoAndVolume() {
-        val r = book().judge(Mfcc.features(word(*a, speed = 1.2f, seed = 77, gain = .1f))!!, me)
-        assertEquals(Verdict.Kind.OK, r.kind); assertEquals("A", r.command)
-        assertEquals("B", book().judge(Mfcc.features(word(*b, speed = .85f, seed = 78))!!, me).command)
+    @Test fun ownerPassesStrangerDoesNot() {
+        val b = VoiceBook(List(6) { Sample("x", v(1f, .1f * it, 0f)) })
+        assertTrue(b.ready); assertTrue(b.similarity(v(1f, .3f, .1f)) > b.limit); assertTrue(b.similarity(v(0f, .2f, 1f)) < b.limit)
+        assertFalse(VoiceBook(emptyList()).ready); assertEquals(0f, VoiceBook(emptyList()).similarity(v(1f)), 0f)
     }
-    @Test fun rejectsStrangerSayingTheSameThing() = assertEquals(Verdict.Kind.STRANGER, book().judge(Mfcc.features(word(*a))!!, other).kind)
-    @Test fun rejectsTooShortAndEmpty() { assertNull(Mfcc.features(FloatArray(2000))); assertEquals(Verdict.Kind.UNCLEAR, VoiceBook(emptyList()).judge(arrayOf(), me).kind) }
 
-    /** Evaluasi dengan ucapan sintetis; hanya berjalan kalau VOICE_EVAL menunjuk ke datanya. */
-    @Test fun evaluation() {
+    /** Pemilik vs orang lain dengan 8 suara sintetis; kalimat ujinya berbeda dari yang direkam. */
+    @Test fun ownerEvaluation() {
         val dir = System.getenv("VOICE_EVAL"); assumeTrue(dir != null)
-        class U(val spk: String, val kind: String, val cmd: String, val f: Array<FloatArray>?, val e: FloatArray)
-        val all = File(dir!!, "index.txt").readLines().map { l ->
-            val s = l.split(' '); val b = File(dir, s[3]).readBytes()
-            val x = FloatArray(b.size / 2) { ((b[it * 2].toInt() and 255) or (b[it * 2 + 1].toInt() shl 8)) / 32768f }
-            U(s[0], s[1], s[2], Mfcc.features(x), VoiceBook.unit(s[4].split(',').map { it.toFloat() }.toFloatArray()))
+        class U(val who: String, val kind: String, val e: FloatArray)
+        val all = File(dir!!, "index.txt").readLines().map { l -> l.split('|').let { U(it[0], it[1], VoiceBook.unit(it[4].split(',').map(String::toFloat).toFloatArray())) } }
+        var own = 0; var ownOk = 0; var other = 0; var otherOk = 0; val lim = mutableListOf<String>()
+        for ((who, mine) in all.groupBy { it.who }) {
+            val b = VoiceBook(mine.filter { it.kind == "enrol" }.map { Sample("", it.e) }); lim += "%.2f".format(b.limit)
+            for (u in all.filter { it.kind == "test" }) { val ok = b.similarity(u.e) >= b.limit; if (u.who == who) { own++; if (ok) ownOk++ } else { other++; if (ok) otherOk++ } }
         }
-        var ok = 0; var wrong = 0; var str = 0; var unc = 0; var imp = 0; var pass = 0; var oov = 0; var oovPass = 0; val lim = mutableListOf<String>()
-        for ((spk, mine) in all.groupBy { it.spk }) {
-            val bk = VoiceBook(mine.filter { it.kind == "enrol" }.map { Sample(it.cmd, it.f!!, it.e) }); lim += "%.2f/%.1f".format(bk.ownerLimit, bk.distanceLimit)
-            for (u in mine.filter { it.kind == "test" }) { val r = bk.judge(u.f!!, u.e); when { r.kind == Verdict.Kind.STRANGER -> str++; r.kind == Verdict.Kind.UNCLEAR -> unc++; r.command == u.cmd -> ok++; else -> wrong++ } }
-            for (u in mine.filter { it.kind == "other" }) { oov++; if (bk.judge(u.f!!, u.e).kind == Verdict.Kind.OK) oovPass++ }
-            for (u in all.filter { it.spk != spk && it.kind == "test" }) { imp++; if (bk.judge(u.f!!, u.e).kind == Verdict.Kind.OK) pass++ }
+        println("EVAL pemilik: diterima=$ownOk/$own orang lain diterima=$otherOk/$other ambang $lim")
+        assertTrue(ownOk > own * .85); assertTrue(otherOk < other * .04)
+    }
+
+    /** Mesin suara sungguhan dari ujung ke ujung: potongan mikrofon masuk, tindakan keluar. */
+    @Test fun endToEnd() {
+        assumeTrue(System.getenv("VOICE_JNI") != null)
+        val files = File(System.getenv("VOICE_WAV")!!); val libs = File("libs")
+        val e = VoiceEngine({ Vad(null, VoiceEngine.VAD.copy(sileroVadModelConfig = SileroVadModelConfig(model = "$libs/voice/vad.onnx"))) },
+            { SpeakerEmbeddingExtractor(null, VoiceEngine.SPEAKER.copy(model = "$libs/voice/speaker.onnx")) })
+        e.recognizer = Recognizer(File(libs, "ucapan/asr"))
+        val apps = listOf(App("WhatsApp", "com.whatsapp"), App("Instagram", "com.instagram.android"), App("Kamera", "kamera")); val people = listOf(Person("Munawir Abdi", 1, null), Person("Siti Nurhaliza", 2, "1"), Person("Ibu", 3, "2"))
+        e.hints = Interpreter.hints(apps, people); val brain = Interpreter(apps, people)
+        fun hear(x: FloatArray, b: VoiceBook?): Heard? { e.reset(); var r: Heard? = null; for (i in 0 until x.size / 512) e.feed(x.copyOfRange(i * 512, i * 512 + 512), b)?.let { r = it }; return r }
+        val lines = File(files, "index.txt").readLines().map { it.split('|') }
+        val mine = lines.filter { it[0].startsWith("tel:") || it[0] == "UP" }.take(10).map { hear(pcm(File(files, it[1])), null)!!.let { h -> e.sample("", h.audio) } }
+        val b = VoiceBook(mine); assertTrue(b.ready)
+        val want = lines.filter { it[0] in setOf("wa:Munawir Abdi", "wa:Siti Nurhaliza", "app:WhatsApp", "app:Kamera", "wa:Ibu") }; var ok = 0; val log = mutableListOf<String>()
+        for ((w, f) in want) {
+            val h = hear(pcm(File(files, f)), b); val g = h?.text?.let(brain::understand)
+            val s = when (g) { is Wish.Open -> "app:" + g.app.label; is Wish.Call -> (if (g.whatsapp) "wa:" else "tel:") + g.person.name; else -> "$g" }
+            if (s == w) ok++ else log += "$w: ${h?.text} mirip=${h?.similarity} -> $s"
         }
-        System.getenv("VOICE_DUMP")?.let { out -> File(out).printWriter().use { w ->
-            for ((spk, mine) in all.groupBy { it.spk }) { val bk = VoiceBook(mine.filter { it.kind == "enrol" }.map { Sample(it.cmd, it.f!!, it.e) })
-                all.filter { it.kind != "enrol" }.forEach { u -> val r = bk.judge(u.f!!, u.e); w.println("$spk ${u.spk} ${u.kind} ${u.cmd} ${r.command} ${r.distance} ${bk.distanceLimit} ${r.similarity} ${bk.ownerLimit}") } } } }
-        println("EVAL pemilik: benar=$ok salah=$wrong ditolak=$str kurangjelas=$unc | orang lain: lolos=$pass/$imp | kalimat lain pemilik: lolos=$oovPass/$oov | ambang $lim")
-        assertTrue(wrong <= 2)
+        val stranger = File(System.getenv("VOICE_EVAL")!!).listFiles()!!.filter { it.name.contains("_test_1") && it.name.endsWith("pcm") }.sorted().take(10)
+        val leaked = stranger.count { hear(pcm(it), b)?.owner == true }
+        println("EVAL ujung ke ujung: benar=$ok/${want.size} $log | orang lain diterima=$leaked/${stranger.size} batas=${b.limit}")
+        assertTrue("$log", ok >= want.size * 8 / 10); assertTrue(leaked <= 1)
     }
 }

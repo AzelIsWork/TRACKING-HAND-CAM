@@ -46,9 +46,6 @@ class TrackerService : LifecycleService() {
     private var analysis: ImageAnalysis? = null
     private var yielded = false
     private var stopped = false
-    private val voiceThread = Executors.newSingleThreadExecutor()
-    private val speaker by lazy { Speaker(this) }
-    @Volatile private var listening = false
     private var notice: String? = null
     private var noticeUntil = 0L
 
@@ -81,7 +78,7 @@ class TrackerService : LifecycleService() {
             .setContentTitle("Asisten Gestur memakai kamera").setContentText("Ketuk untuk pengaturan")
             .setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Berhenti", stop).build()).build()
-        if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or (if (micOk()) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)) else startForeground(1, n)
+        if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) else startForeground(1, n)
 
         registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
@@ -133,7 +130,7 @@ class TrackerService : LifecycleService() {
     /** Thread worker. */
     private fun analyze(image: ImageProxy) {
         val lm = landmarker
-        if (lm == null || listening) { image.close(); return }
+        if (lm == null) { image.close(); return }
         try {
             // Tegakkan, cerminkan, dan kecilkan sekaligus.
             val raw = image.toBitmap()
@@ -153,13 +150,13 @@ class TrackerService : LifecycleService() {
     }
 
     private fun onHand(ts: Long, hand: Hand?, pts: List<P>?, frame: Bitmap, fps: Int) {
-        if (stopped || yielded || listening) return
+        if (stopped || yielded) return
         val out = ControlService.instance ?: return
         // Pangkal telunjuk dipakai untuk kursor karena tetap tenang saat mencubit.
         engine.aspect = frame.width / frame.height.toFloat()
         val commands = engine.update(ts, hand, pts?.get(5)?.x ?: 0f, pts?.get(5)?.y ?: 0f)
         for (c in commands) { if (c !is Command.Volume && c !is Command.GrabMove) buzz(c == Command.Changed); if (c == Command.Listen) listen() else out.run(c) }
-        if (yielded || listening) return
+        if (yielded) return
         out.render(Snapshot(frame, pts, engine.active, engine.mode, if (engine.grabbing) "Membawa" else engine.gesture?.label, engine.hold, engine.grabbing || hand?.pinching == true, fps, if (ts < noticeUntil) notice else null), engine)
     }
 
@@ -171,38 +168,15 @@ class TrackerService : LifecycleService() {
         ControlService.instance?.render(Snapshot(null, null, engine.active, engine.mode, null, 0f, false, 0, s), engine)
     }
 
-    /* ---- Perintah suara ---- */
-    private fun micOk() = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    /** Pesan singkat dari layanan suara, ditampilkan di jendela kecil. */
+    fun notice(s: String) { notice = s; noticeUntil = SystemClock.uptimeMillis() + 2500; message(s) }
 
     private fun listen() {
-        if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
-        val book = VoiceStore.load(this)
-        if (!micOk() || book.samples.isEmpty()) return say("Rekam suaramu dulu", "Rekam suaramu dulu di aplikasi")
-        listening = true // pelacakan tangan istirahat supaya HP fokus ke suara
-        message("Mendengarkan…")
-        voiceThread.execute {
-            val r = try { VoiceEar.get(this).hear()?.let { main.post { if (listening) message("Memeriksa…") }; VoiceEar.get(this).judge(it, book) } }
-                catch (e: Throwable) { Log.e(TAG, "Suara gagal", e); null }
-            main.post { listening = false; if (!stopped) heard(r) }
-        }
-    }
-
-    private fun heard(r: Verdict?) {
         when {
-            r == null -> say("Tidak terdengar", "Tidak terdengar")
-            r.kind == Verdict.Kind.STRANGER -> say("Bukan suaramu", "Maaf, suara tidak dikenali")
-            r.kind == Verdict.Kind.UNCLEAR -> say("Kurang jelas", "Kurang jelas, coba ulangi")
-            else -> {
-                val v = VoiceCommand.entries.first { it.name == r.command }
-                say(v.phrase, v.reply(this))
-                if (v.command == null) engine.setActive(false) else ControlService.instance?.run(v.command)
-            }
+            ListenService.running -> notice("Langsung bicara saja")
+            !VoiceStore.load(this).ready -> notice("Rekam suaramu dulu")
+            else -> { notice("Mulai mendengarkan"); if (!ListenService.start(this)) notice("Mulai dari aplikasi") }
         }
-    }
-
-    private fun say(short: String, spoken: String) {
-        notice = short; noticeUntil = SystemClock.uptimeMillis() + 2500
-        message(short); speaker.say(spoken)
     }
 
     fun onMiniTap() { if (yielded) resumeCamera() else { ControlService.instance?.dropGrab(); engine.setActive(!engine.active); buzz(true) } }
@@ -249,7 +223,6 @@ class TrackerService : LifecycleService() {
         getSystemService(CameraManager::class.java).unregisterAvailabilityCallback(availability)
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         unregisterReceiver(screenReceiver)
-        voiceThread.shutdownNow(); speaker.close()
         worker.execute { landmarker?.close(); landmarker = null }
         worker.shutdown()
         ControlService.instance?.hideOverlay()

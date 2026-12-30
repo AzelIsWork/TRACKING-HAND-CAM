@@ -49,16 +49,15 @@ class MainActivity : Screen() {
         text(if (run) "Asisten berjalan. Tahan telapak terbuka 1 detik di depan kamera untuk mengaktifkannya." else if (cam && ctl) "Setelah mulai, jendela kecil muncul di pojok layar." else "Selesaikan persiapan di atas dulu.", 14f, MUTED, top = 8)
 
         text("Perintah suara", 20f, INK, true, top = 28)
-        val n = VoiceStore.load(this).samples.map { it.command }.distinct().size
-        text(if (n == 0) "Asisten hanya menurut pada suaramu, jadi rekam dulu perintahnya." else "$n perintah sudah direkam. Tahan gestur Telepon (jempol + kelingking), lalu bicara setelah bergetar.", 15f, MUTED, top = 4)
-        button(if (n == 0) "Rekam suara saya" else "Atur perintah suara", n == 0) { startActivity(Intent(this, VoiceActivity::class.java)) }
+        text(if (ListenService.running) "Sedang mendengarkan, juga saat layar mati. Langsung bicara saja." else "Buka aplikasi dan menelepon cukup dengan bicara, juga saat layar mati. Bisa dipakai tanpa kamera.", 15f, MUTED, top = 4)
+        button("Buka perintah suara", !ListenService.running) { startActivity(Intent(this, VoiceActivity::class.java)) }
 
         text("Gestur utama", 20f, INK, true, top = 28)
         row("Telapak terbuka, diam 1 detik", "Aktifkan")
         row("Telapak terbuka, diam 1,5 detik", "Jeda")
         row("Telapak dikibas ke 4 arah", "Geser layar")
         row("Oke, tahan 1 detik", "Ganti mode")
-        row("Telepon, tahan", "Perintah suara")
+        row("Telepon, tahan", "Mulai mendengar")
         text("Kibas: diamkan telapak sebentar, lalu ayunkan ke atas, bawah, kiri, atau kanan. Gerak balik tangan diabaikan. Berlaku di semua mode.", 14f, MUTED, top = 8)
         text("Oke = jempol dan telunjuk bertemu, tiga jari lain lurus. Cubit = sama, tapi tiga jari lain ditekuk.", 14f, MUTED, top = 8)
 
@@ -75,7 +74,7 @@ class MainActivity : Screen() {
 
         text("Buka aplikasi", 20f, INK, true, top = 28)
         text("Berlaku di mode Kursor dan Presentasi. Ketuk untuk mengganti aplikasinya.", 14f, MUTED, top = 2)
-        listOf("Damai", "Metal", "Hanya lewat suara").forEachIndexed { slot, g ->
+        listOf("Damai", "Metal").forEachIndexed { slot, g ->
             row(g, Prefs.label(this, slot), CYAN) { pickApp(slot) }
         }
 

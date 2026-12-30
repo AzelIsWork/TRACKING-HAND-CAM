@@ -12,8 +12,8 @@ android {
         applicationId = "id.pelacaktangan"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
@@ -34,6 +34,8 @@ android {
         resources.excludes += "META-INF/**"
     }
     testOptions.unitTests.isIncludeAndroidResources = true
+    // Opsional: menguji mesin suara sungguhan di komputer dengan library sherpa-onnx versi Linux.
+    System.getenv("VOICE_JNI")?.let { dir -> testOptions.unitTests.all { it.jvmArgs("-Djava.library.path=$dir") } }
 }
 
 // Model yang sama dengan versi web, supaya tidak ada dua salinan di repo.
@@ -63,8 +65,39 @@ val fetchVoice = tasks.register("fetchVoice") {
         }
     }
 }
-android.sourceSets["main"].assets.srcDirs(layout.buildDirectory.dir("model"), "libs/voice")
-tasks.named("preBuild") { dependsOn(copyModel, fetchVoice) }
+
+// Pengenal ucapan multibahasa (PengChengStarling lewat sherpa-onnx), dikunci ke huruf Latin supaya tidak
+// pernah menebak bahasa lain. Kuncinya: keluaran lapisan akhir diganti nama, lalu disambung topeng kecil
+// voice/joiner_akhiran.bin yang mengeluarkannya kembali dengan nama asli (dua protobuf yang disambung akan menyatu).
+val asrName = "sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-10"
+val fetchAsr = tasks.register("fetchAsr") {
+    val libs = layout.projectDirectory.dir("libs").asFile; val own = layout.projectDirectory.dir("voice").asFile
+    val out = File(libs, "ucapan/asr")
+    inputs.dir(own); outputs.dir(out)
+    doLast {
+        val tar = File(libs, "asr.tar.bz2")
+        fun ok(): Boolean {
+            if (!tar.exists()) return false
+            val d = MessageDigest.getInstance("SHA-256")
+            tar.inputStream().use { i -> val b = ByteArray(1 shl 20); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }
+            return d.digest().joinToString("") { "%02x".format(it) } == "7c970c8bbc872a863c92377f79781cbd93cf38c39bf5bbde9c54bcdc9c64054d"
+        }
+        if (!ok()) { libs.mkdirs(); uri("$sherpa/asr-models/$asrName.tar.bz2").toURL().openStream().use { i -> tar.outputStream().use { o -> i.copyTo(o) } } }
+        check(ok()) { "Model ucapan rusak atau berubah" }
+        out.deleteRecursively(); out.mkdirs()
+        ant.withGroovyBuilder { "untar"("src" to tar, "dest" to temporaryDir, "compression" to "bzip2") { "patternset" { "include"("name" to "*/*.onnx"); "include"("name" to "*/tokens.txt") } } }
+        val from = File(temporaryDir, asrName)
+        for (n in listOf("encoder", "decoder")) from.listFiles()!!.first { it.name.startsWith(n) }.renameTo(File(out, "$n.onnx"))
+        File(from, "tokens.txt").renameTo(File(out, "tokens.txt")); File(own, "bpe.vocab").copyTo(File(out, "bpe.vocab"))
+        val b = from.listFiles()!!.first { it.name.startsWith("joiner") }.readBytes(); val name = "logit".toByteArray()
+        val at = (0 until b.size - 6).first { i -> b[i] == 5.toByte() && name.indices.all { b[i + 1 + it] == name[it] } }
+        b[at + 5] = 'x'.code.toByte()
+        File(out, "joiner.onnx").writeBytes(b + File(own, "joiner_akhiran.bin").readBytes())
+        temporaryDir.deleteRecursively()
+    }
+}
+android.sourceSets["main"].assets.srcDirs(layout.buildDirectory.dir("model"), "libs/voice", "libs/ucapan")
+tasks.named("preBuild") { dependsOn(copyModel, fetchVoice, fetchAsr) }
 
 dependencies {
     implementation(files("libs/sherpa-onnx-1.12.26.aar").builtBy(fetchVoice))

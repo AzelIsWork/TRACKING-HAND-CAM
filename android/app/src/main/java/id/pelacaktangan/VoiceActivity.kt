@@ -1,67 +1,82 @@
 package id.pelacaktangan
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
 import android.util.Log
 import java.util.concurrent.Executors
 
-/** Merekam contoh perintah suara pemilik, dan mencobanya. */
+/** Menyalakan asisten suara, merekam contoh suara pemilik, dan mencobanya. */
 class VoiceActivity : Screen() {
     private val worker = Executors.newSingleThreadExecutor()
     private var dialog: AlertDialog? = null
-    private var session = 0
+    @Volatile private var session = 0
+
+    private fun ok(vararg p: String) = p.all { Phonebook.allowed(this, it) }
 
     override fun build() {
         list.removeAllViews()
-        val book = VoiceStore.load(this)
+        val book = VoiceStore.load(this); val mic = ok(Manifest.permission.RECORD_AUDIO); val people = ok(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        val control = ControlService.instance != null; val awake = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         text("Perintah suara", 32f, INK, true)
-        text("Rekam tiap perintah $TIMES kali dengan suaramu sendiri. Kalimatnya bebas, boleh bahasa daerah, asal selalu sama. Makin banyak perintah yang direkam, makin baik asisten mengenali suaramu.", 15f, MUTED, top = 6)
-        text("Yang disimpan hanya ciri suaranya, di HP ini saja.", 15f, MUTED, top = 6)
-        text("Daftar perintah", 20f, INK, true, top = 26)
-        for (v in VoiceCommand.entries) {
-            val n = book.samples.count { it.command == v.name }
-            row(v.phrase(this), if (n == 0) "Rekam" else "Sudah direkam", if (n == 0) INK else CYAN) { if (n == 0) record(v) else manage(v) }
-        }
-        val done = book.samples.map { it.command }.distinct().size
-        if (done > 0) {
+        text("Asisten mendengarkan terus, juga saat layar mati, dan hanya menurut pada suaramu. Semuanya diproses di HP, tanpa internet.", 15f, MUTED, top = 6)
+
+        text("Persiapan", 20f, INK, true, top = 26)
+        step("Izin mikrofon", if (mic) "Sudah diizinkan" else "Untuk mendengar perintahmu", mic, "Izinkan") { ask("mic", Manifest.permission.RECORD_AUDIO) }
+        step("Contoh suaramu", if (book.ready) "Sudah direkam" else "Baca ${SENTENCES.size} kalimat pendek, sekitar satu menit", book.ready, "Rekam") { if (mic) record() else ask("mic", Manifest.permission.RECORD_AUDIO) }
+        step("Kontak dan telepon", if (people) "Sudah diizinkan" else "Untuk mencari nama dan langsung menelepon", people, "Izinkan") { ask("people", Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE) }
+        step("Izin aksesibilitas", if (control) "Sudah aktif" else "Untuk membuka aplikasi dari latar belakang", control, "Buka") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        step("Tetap hidup saat layar mati", if (awake) "Sudah diizinkan" else "Supaya tidak dimatikan penghemat baterai", awake, "Izinkan") { keepAwake() }
+
+        val run = ListenService.running
+        if (run) button("Berhenti mendengarkan") { stopService(Intent(this, ListenService::class.java)); list.postDelayed({ build() }, 300) }
+        else if (mic && book.ready && control) button("Mulai mendengarkan", true) { ListenService.start(this); list.postDelayed({ build() }, 500) }
+        text(if (run) "Sedang mendengarkan. Saat layar ini terbuka mikrofonnya istirahat, jadi keluar dulu lalu bicara." else if (book.ready && control && mic) "Pertama kali butuh sekitar satu menit untuk menyiapkan model." else "Selesaikan persiapan di atas dulu.", 14f, MUTED, top = 8)
+
+        text("Contoh perintah", 20f, INK, true, top = 28)
+        row("Buka WhatsApp", "Aplikasi apa pun"); row("Telepon Munawir di WhatsApp", "Nama kontak"); row("Telepon Ibu", "Telepon biasa")
+        row("Kembali, layar utama", "Navigasi"); row("Geser ke atas / bawah", "Gulir"); row("Putar musik, lagu berikutnya", "Musik"); row("Besarkan / kecilkan suara", "Volume"); row("Asisten berhenti", "Berhenti")
+        text("Sebelum menelepon, asisten menyebut namanya lalu menunggu sebentar. Bicara apa saja untuk membatalkan.", 14f, MUTED, top = 8)
+
+        if (book.ready) {
             text("Coba", 20f, INK, true, top = 28)
-            text(if (done < 3) "Rekam minimal 3 perintah supaya pengenalan suaramu lebih dapat dipercaya." else "Ucapkan salah satu perintah. Minta juga temanmu mencoba, seharusnya ditolak.", 15f, MUTED, top = 4)
+            text("Perintah hanya ditampilkan, tidak dijalankan. Minta juga temanmu mencoba, seharusnya ditolak.", 15f, MUTED, top = 4)
             button("Coba bicara", true) { trial() }
-            button("Hapus semua rekaman") { confirm("Hapus semua rekaman suara?") { VoiceStore.save(this, emptyList()); build() } }
+            button("Rekam ulang suara saya") { record() }
+            button("Hapus rekaman suara") { confirm("Hapus rekaman suara? Asisten akan berhenti mendengarkan.") { stopService(Intent(this, ListenService::class.java)); VoiceStore.save(this, emptyList()); build() } }
         }
-        text("Ini penyaring agar orang lain tidak iseng, bukan pengganti kunci layar. Rekaman suaramu yang diputar ulang bisa saja lolos.", 14f, MUTED, top = 24)
+        text("Kalau layarmu memakai PIN atau pola, asisten menyalakan layar tetapi kamu tetap harus membukanya. Ini aturan Android.", 14f, MUTED, top = 24)
+        text("Pengenal suara ini penyaring, bukan pengganti kunci layar. Rekaman suaramu yang diputar ulang bisa saja lolos.", 14f, MUTED, top = 8)
     }
 
-    private fun micOk(): Boolean {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return true
-        val p = getPreferences(MODE_PRIVATE)
-        if (p.getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))
+    private fun ask(key: String, vararg p: String) {
+        val s = getPreferences(MODE_PRIVATE)
+        if (s.getBoolean(key, false) && p.none { shouldShowRequestPermissionRationale(it) })
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-        else { p.edit().putBoolean("asked", true).apply(); requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) }
-        return false
+        else { s.edit().putBoolean(key, true).apply(); requestPermissions(p.toList().toTypedArray(), 1) }
     }
 
-    private fun record(v: VoiceCommand) {
-        if (!micOk()) return
+    @SuppressLint("BatteryLife") // dipasang sendiri; mendengarkan saat layar mati memang tujuannya
+    private fun keepAwake() = try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null))) }
+        catch (e: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+
+    private fun record() {
         val taken = mutableListOf<Sample>(); val id = ++session
         fun next(note: String = "") {
-            if (id != session) return
-            show("“${v.phrase(this)}”", "${note}Ucapkan setelah bergetar (${taken.size + 1} dari $TIMES)")
-            listen(id) { x ->
-                val s = x?.let { VoiceEar.get(this).sample(v.name, it) }
-                if (s != null) taken += s
+            val s = SENTENCES[taken.size]
+            show("“$s”", "${note}Baca kalimat ini setelah bergetar (${taken.size + 1} dari ${SENTENCES.size})")
+            listen(id, null) { h, engine ->
+                val long = h != null && VoiceBook.trim(h.audio).size > 9600
+                if (long) taken += engine.sample(s, h!!.audio)
                 ui(id) {
-                    if (taken.size < TIMES) next(if (s == null) "Belum terdengar jelas. " else "")
-                    else {
-                        VoiceStore.save(this, VoiceStore.load(this).samples.filter { it.command != v.name } + taken)
-                        close(); build()
-                    }
+                    if (taken.size < SENTENCES.size) next(if (long) "" else "Belum terdengar jelas. ")
+                    else { VoiceStore.save(this, taken); close(); build() }
                 }
             }
         }
@@ -69,37 +84,56 @@ class VoiceActivity : Screen() {
     }
 
     private fun trial() {
-        if (!micOk()) return
-        val id = ++session
-        show("Coba bicara", "Ucapkan perintah setelah bergetar")
-        listen(id) { x ->
-            val book = VoiceStore.load(this); val r = x?.let { VoiceEar.get(this).judge(it, book) }
-            ui(id) {
-                val name = r?.command?.let { c -> VoiceCommand.entries.first { it.name == c }.phrase(this) }
-                val title = when (r?.kind) { null -> "Tidak terdengar"; Verdict.Kind.OK -> "“$name”"; Verdict.Kind.STRANGER -> "Bukan suaramu"; Verdict.Kind.UNCLEAR -> "Kurang jelas" }
-                show(title, if (r == null) "Coba lebih dekat ke mikrofon." else "Kemiripan suara %.2f (minimal %.2f)\nJarak bunyi %.1f (maksimal %.1f)".format(r.similarity, book.ownerLimit, r.distance, book.distanceLimit))
-            }
+        val id = ++session; val book = VoiceStore.load(this)
+        show("Menyiapkan…", "Pertama kali butuh sekitar satu menit.")
+        worker.execute {
+            try {
+                val r = Recognizer.get(this); val apps = Phonebook.apps(this); val people = Phonebook.people(this); val brain = Interpreter(apps, people)
+                VoiceEngine.get(this).let { synchronized(it) { it.recognizer = r; it.hints = Interpreter.hints(apps, people) } }
+                ui(id) {
+                    show("Coba bicara", "Ucapkan perintah setelah bergetar")
+                    listen(id, book) { h, _ ->
+                        val w = h?.text?.let(brain::understand)
+                        ui(id) {
+                            show(if (h == null) "Tidak terdengar" else if (!h.owner) "Bukan suaramu" else describe(w),
+                                if (h == null) "Coba lebih dekat ke mikrofon." else (h.text?.let { "Terdengar: “${it.lowercase()}”\n" } ?: "") + "Kemiripan suara %.2f (minimal %.2f)\nWaktu berpikir %.1f detik".format(h.similarity, book.limit, h.lateMs / 1000f))
+                        }
+                    }
+                }
+            } catch (e: Throwable) { failed(id, e) }
         }
     }
 
-    private fun manage(v: VoiceCommand) {
-        AlertDialog.Builder(this).setTitle(v.phrase(this)).setItems(arrayOf("Rekam ulang", "Hapus")) { _, i ->
-            if (i == 0) record(v) else { VoiceStore.save(this, VoiceStore.load(this).samples.filter { it.command != v.name }); build() }
-        }.show()
+    private fun describe(w: Wish?) = when (w) {
+        null -> "Bukan perintah"
+        is Wish.Open -> "Buka ${w.app.label}"
+        is Wish.Call -> "Telepon ${w.person.name}" + if (w.whatsapp) " di WhatsApp" else ""
+        is Wish.Do -> w.action.phrases[0].replaceFirstChar { it.uppercase() }
+        is Wish.Which -> "Yang mana: ${w.names.take(3).joinToString(", ")}?"
     }
 
-    private fun listen(id: Int, then: (FloatArray?) -> Unit) = worker.execute {
+    /** Satu ucapan. Null kalau 8 detik tidak ada yang bicara. */
+    private fun listen(id: Int, book: VoiceBook?, then: (Heard?, VoiceEngine) -> Unit) = worker.execute {
         try {
-            val ear = VoiceEar.get(this)
+            val engine = VoiceEngine.get(this)
+            Thread.sleep(600) // beri waktu layanan melepas mikrofon
             if (id != session) return@execute
-            Thread.sleep(350)
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
-            val x = ear.hear()
-            if (id == session) then(x)
-        } catch (e: Throwable) {
-            Log.e("Asisten", "Rekam gagal", e)
-            ui(id) { show("Rekaman gagal", "Mikrofon mungkin sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.") }
-        }
+            val h = Mic().use { mic ->
+                synchronized(engine) {
+                    engine.reset(); repeat(5) { mic.read() } // getaran tanda mulai ikut terekam
+                    var i = 0; var r: Heard? = null
+                    while (id == session && r == null && (engine.speaking || i++ < 250)) r = engine.feed(mic.read(), book)
+                    engine.reset(); r
+                }
+            }
+            if (id == session) then(h, engine)
+        } catch (e: Throwable) { failed(id, e) }
+    }
+
+    private fun failed(id: Int, e: Throwable) {
+        Log.e("Asisten", "Suara gagal", e)
+        ui(id) { show("Gagal", "Mikrofon mungkin sedang dipakai aplikasi lain, atau penyimpanan penuh. Butuh sekitar 350 MB kosong.") }
     }
 
     private fun ui(id: Int, f: () -> Unit) = runOnUiThread { if (id == session && !isFinishing) f() }
@@ -107,14 +141,17 @@ class VoiceActivity : Screen() {
     private fun show(title: String, body: String) {
         val d = dialog
         if (d != null && d.isShowing) { d.setTitle(title); d.setMessage(body); return }
-        dialog = AlertDialog.Builder(this).setTitle(title).setMessage(body).setNegativeButton("Tutup", null)
-            .setOnDismissListener { session++; VoiceEar.cancel() }.show()
+        dialog = AlertDialog.Builder(this).setTitle(title).setMessage(body).setNegativeButton("Tutup", null).setOnDismissListener { session++ }.show()
     }
     private fun close() { dialog?.dismiss(); dialog = null }
     private fun confirm(s: String, yes: () -> Unit) { AlertDialog.Builder(this).setMessage(s).setPositiveButton("Hapus") { _, _ -> yes() }.setNegativeButton("Batal", null).show() }
 
-    override fun onStop() { session++; VoiceEar.cancel(); close(); super.onStop() }
+    override fun onResume() { ListenService.paused = true; super.onResume() }
+    override fun onStop() { ListenService.paused = false; session++; close(); super.onStop() }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 
-    private companion object { const val TIMES = 3 }
+    private companion object {
+        val SENTENCES = listOf("Buka WhatsApp", "Tolong buka kamera", "Telepon Ibu di WhatsApp", "Putar musik kesukaan saya", "Kembali ke layar utama", "Geser ke atas sedikit lagi",
+            "Buka Instagram sekarang", "Lagu berikutnya", "Besok pagi saya mau pergi ke kampus", "Selamat pagi, apa kabar hari ini")
+    }
 }

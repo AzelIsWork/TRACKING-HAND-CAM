@@ -86,8 +86,10 @@ class ControlService : AccessibilityService() {
     @Suppress("DEPRECATION")
     private fun screen() = Point().also { wm.defaultDisplay.getRealSize(it) }
 
-    fun run(cmd: Command) {
-        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+    /** Mengembalikan false kalau layar terkunci. Musik dan volume lewat suara tetap boleh. */
+    fun run(cmd: Command, voice: Boolean = false): Boolean {
+        val sound = cmd is Command.Volume || cmd == Command.PlayPause || cmd == Command.NextTrack || cmd == Command.PrevTrack
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked && !(voice && sound)) return false
         val s = screen(); val w = s.x.toFloat(); val h = s.y.toFloat()
         when (cmd) {
             is Command.Tap -> stroke(cmd.x * w, cmd.y * h, ms = 60)
@@ -106,6 +108,7 @@ class ControlService : AccessibilityService() {
                 AudioManager.STREAM_MUSIC, if (cmd.up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
             Command.Listen, Command.Changed -> Unit // ditangani TrackerService
         }
+        return true
     }
 
     private fun stroke(x1: Float, y1: Float, x2: Float = x1, y2: Float = y1, ms: Long) {

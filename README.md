@@ -41,9 +41,15 @@ Folder `android/` berisi aplikasi Android 9 ke atas untuk mengendalikan HP denga
 
 Aplikasi ini memakai izin kamera, mikrofon, dan aksesibilitas (untuk mengetuk dan menggeser). Isi layar tidak dibaca, dan aplikasi tidak punya izin internet.
 
-**Perintah suara** hanya menurut pada pemiliknya. Pemilik merekam tiap perintah tiga kali; ucapan lalu dicocokkan dengan rekaman itu (DTW atas MFCC) dan sidik suaranya diperiksa (model CAM++ dari 3D-Speaker lewat sherpa-onnx). Yang disimpan hanya ciri suara, di penyimpanan pribadi aplikasi. Ini penyaring, bukan pengaman setingkat kunci layar.
+**Perintah suara** berjalan sebagai layanan terpisah yang mendengarkan terus, juga saat layar mati, dan hanya menurut pada pemiliknya. Contoh: "buka WhatsApp", "buka IG", "telepon Munawir Abdi di WhatsApp".
 
-Saat pertama kali dibuat, Gradle mengunduh library dan model suara (sekitar 70 MB, Apache 2.0 dan MIT) ke `android/app/libs/`.
+1. Suara dipotong per ucapan (Silero VAD) dan sidik suaranya dibandingkan dengan 10 kalimat contoh pemilik (CAM++ dari 3D-Speaker).
+2. Kalimatnya dikenali di HP oleh model PengChengStarling lewat sherpa-onnx, dengan petunjuk nama aplikasi dan kontak.
+3. `Interpreter.kt` mencocokkan bunyinya dengan aplikasi terpasang, kontak, dan perintah tetap. Kalau dua kontak sama miripnya, asisten bertanya.
+
+Tambahan izin: kontak dan telepon, untuk mencari nama dan menelepon langsung. Yang disimpan hanya ciri suara, di penyimpanan pribadi aplikasi. Ini penyaring, bukan pengaman setingkat kunci layar; PIN atau pola tetap harus dibuka sendiri.
+
+APK-nya sekitar 330 MB karena berisi model suara. Saat pertama kali dibuat, Gradle mengunduh library dan model suara (sekitar 330 MB) ke `android/app/libs/`.
 
 Membuat APK (perlu JDK 17 ke atas, Android SDK 35, dan Gradle 8.14):
 
