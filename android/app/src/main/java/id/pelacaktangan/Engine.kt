@@ -48,6 +48,9 @@ class Engine {
     private var pinchAt = 0L
     private var pinchDead = false
     private var okSeen = false
+    private val swing = Swing()
+    private var palmX = 0f
+    private var palmY = 0f
     private val fx = OneEuro()
     private val fy = OneEuro()
 
@@ -59,6 +62,7 @@ class Engine {
     /** Dipanggil saat kamera berhenti: perintah tidak boleh menggantung. */
     fun reset() {
         gesture = null; candidate = null; hold = 0f; lastSeen = -1; cancelPinch(); fx.clear(); fy.clear()
+        // Swing tidak dihapus: tangan sering tak terbaca di tengah kibasan. Catatannya kedaluwarsa sendiri.
     }
 
     /** [px],[py] pangkal telunjuk pada gambar yang sudah dicermin, 0..1. */
@@ -75,13 +79,25 @@ class Engine {
         if (candidate != gesture && (gesture == null || now - candidateAt >= STABLE_MS)) {
             gesture = candidate; since = candidateAt; fired = false; lastRepeat = 0
         }
+        // Kibasan diperiksa lebih dulu, sebelum telapak dianggap sedang ditahan.
+        if (swing.up(now, px, py, hand.open) && active) {
+            cancelPinch(hand.pinching); fired = true; hold = 0f
+            out += Command.Swipe(.5f, .72f, .5f, .28f, 220)
+            return out
+        }
+        // Telapak harus diam: kalau bergeser, hitungan tahannya mulai lagi.
+        if (hand.gesture == Gesture.PALM && hypot(px - palmX, py - palmY) > STILL) {
+            palmX = px; palmY = py; since = now
+        }
         // Tahan hanya dihitung selama gestur mentahnya masih sama.
         val held = if (candidate == gesture) now - since else 0L
         hold = 0f
 
         if (gesture == Gesture.PALM) {
-            if (!fired) hold = (held / HOLD_MS.toFloat()).coerceIn(0f, 1f)
-            if (!fired && held >= HOLD_MS) {
+            // Menjeda butuh lebih lama, supaya jeda di antara dua kibasan tidak ikut terhitung.
+            val need = if (active) PAUSE_MS else HOLD_MS
+            if (!fired) hold = (held / need.toFloat()).coerceIn(0f, 1f)
+            if (!fired && held >= need) {
                 active = !active; fired = true; hold = 0f; cancelPinch()
                 out += Command.Changed
             }
@@ -170,6 +186,8 @@ class Engine {
     companion object {
         const val STABLE_MS = 120L
         const val HOLD_MS = 1000L
+        const val PAUSE_MS = 1500L
+        const val STILL = .06f
         const val FIRE_MS = 400L
         const val OPEN_MS = 700L
         const val REPEAT_MS = 350L
@@ -178,6 +196,39 @@ class Engine {
         const val MOVE_MIN = .06f
         const val AREA_X = .22f
         const val AREA_Y = .25f
+    }
+}
+
+/**
+ * Mengenali kibasan telapak ke atas: tangan diam sebentar, lalu naik cepat.
+ * Syarat "diam dulu" membedakannya dari tangan yang baru diangkat ke depan kamera.
+ */
+class Swing {
+    private class S(val t: Long, val x: Float, val y: Float, val open: Boolean, val rested: Boolean)
+    private val past = ArrayDeque<S>()
+
+    fun clear() = past.clear()
+
+    fun up(now: Long, x: Float, y: Float, open: Boolean): Boolean {
+        while (past.isNotEmpty() && now - past.first().t > WINDOW_MS) past.removeFirst()
+        // Diam = tidak beranjak selama REST_MS terakhir.
+        val base = past.lastOrNull { now - it.t >= REST_MS }
+        val rested = base != null && past.all { it.t < base.t || hypot(it.x - x, it.y - y) < REST_MOVE }
+        past.addLast(S(now, x, y, open, rested))
+        if (!open) return false
+        val hit = past.any { s ->
+            s.rested && s.open && s.y - y >= RISE && s.y - y > 1.3f * abs(s.x - x) * ASPECT
+        }
+        if (hit) clear()
+        return hit
+    }
+
+    private companion object {
+        const val WINDOW_MS = 750L
+        const val REST_MS = 120L
+        const val REST_MOVE = .06f
+        const val RISE = .28f
+        const val ASPECT = .75f // gambar kamera tegak 3:4
     }
 }
 

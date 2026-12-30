@@ -12,7 +12,8 @@ enum class Gesture(val label: String) {
     THUMB_UP("Jempol ke atas"), THUMB_DOWN("Jempol ke bawah"), OTHER("Terbuka sebagian")
 }
 
-class Hand(val gesture: Gesture, val pinching: Boolean, val indexUp: Boolean)
+/** [open] = tangan terbuka, walau satu-dua jari salah terbaca karena gambar kabur. */
+class Hand(val gesture: Gesture, val pinching: Boolean, val indexUp: Boolean, val open: Boolean = gesture == Gesture.PALM)
 
 /** Aturan gestur, sama dengan js/gestures.js di versi web. */
 object Gestures {
@@ -55,6 +56,6 @@ object Gestures {
             i && m && count == 2 -> Gesture.VICTORY
             else -> Gesture.OTHER
         }
-        return Hand(g, pinching, i && !m && !r && !p)
+        return Hand(g, pinching, i && !m && !r && !p, !pinching && count >= 3)
     }
 }

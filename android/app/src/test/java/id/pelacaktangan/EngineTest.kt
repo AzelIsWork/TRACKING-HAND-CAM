@@ -24,7 +24,7 @@ class EngineTest {
     }
     @Test fun palmTogglesOnceUntilReleased() {
         assertEquals(listOf(Command.Changed), play(Gesture.PALM, 5000)); assertTrue(e.active)
-        play(Gesture.FIST, 400); play(Gesture.PALM, 1500); assertFalse(e.active)
+        play(Gesture.FIST, 400); play(Gesture.PALM, 1200); assertTrue(e.active); play(Gesture.PALM, 600); assertFalse(e.active)
     }
     @Test fun briefPalmDoesNothing() { play(Gesture.PALM, 600); play(Gesture.OTHER, 300); play(Gesture.PALM, 600); assertFalse(e.active) }
 

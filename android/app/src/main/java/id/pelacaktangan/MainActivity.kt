@@ -68,8 +68,11 @@ class MainActivity : Activity() {
         text(if (run) "Asisten berjalan. Tahan telapak terbuka 1 detik di depan kamera untuk mengaktifkannya." else if (cam && ctl) "Setelah mulai, jendela kecil muncul di pojok layar." else "Selesaikan persiapan di atas dulu.", 14f, MUTED, top = 8)
 
         text("Gestur utama", 20f, INK, true, top = 28)
-        row("Telapak terbuka, tahan 1 detik", "Aktif / jeda")
+        row("Telapak terbuka, diam 1 detik", "Aktifkan")
+        row("Telapak terbuka, diam 1,5 detik", "Jeda")
+        row("Telapak dikibas ke atas", "Geser layar ke atas")
         row("Oke, tahan 1 detik", "Ganti mode")
+        text("Kibas: diamkan telapak sebentar, lalu ayunkan ke atas. Berlaku di semua mode.", 14f, MUTED, top = 8)
         text("Oke = jempol dan telunjuk bertemu, tiga jari lain lurus. Cubit = sama, tapi tiga jari lain ditekuk.", 14f, MUTED, top = 8)
 
         text("Mode Kursor", 20f, INK, true, top = 28)
