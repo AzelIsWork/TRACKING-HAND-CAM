@@ -1,1 +1,36 @@
-# TRACKING-HAND-CAM
+# Pelacak Tangan
+
+Aplikasi web yang melacak gerakan tangan langsung dari kamera, dengan tampilan HUD ala film fiksi ilmiah.
+
+- 21 titik per tangan, sampai dua tangan sekaligus
+- Info langsung: fps, jumlah tangan dan titik, jumlah jari, koordinat ujung telunjuk (piksel video)
+- Gestur: cubit, oke, telapak terbuka, kepalan, menunjuk, damai, metal, telepon, jempol ke atas/bawah
+- Rekam video (tanpa suara) dan ambil foto
+- Semua diproses di perangkat; video tidak dikirim ke mana pun
+
+## Menjalankan di laptop
+
+```
+python3 -m http.server 8000
+```
+
+Buka http://localhost:8000. File `index.html` tidak bisa dibuka langsung dengan klik dua kali, karena browser membatasi modul dan kamera pada `file://`.
+
+## Membuka di HP
+
+Browser HP hanya mengizinkan kamera di alamat `https://`, jadi folder ini perlu di-host. Tidak ada proses build; unggah semua file apa adanya.
+
+- **GitHub Pages**: Settings > Pages > Deploy from a branch, pilih branch dan folder `/ (root)`. Pada akun GitHub gratis, repo harus publik.
+- **Hosting statis lain** (Netlify, Cloudflare Pages, dan sejenisnya): bisa dengan repo privat.
+
+Buka tautannya di Chrome atau Safari, bukan browser bawaan aplikasi seperti Instagram, karena kameranya sering dibatasi. Pemuatan pertama mengunduh sekitar 22 MB.
+
+## Isi kode
+
+| File | Tugas |
+| --- | --- |
+| `js/app.js` | Kamera, tombol, rekam, foto |
+| `js/tracker.js` | Memuat MediaPipe, menghaluskan titik, menjaga identitas tangan |
+| `js/gestures.js` | Aturan gestur; ubah atau tambah gestur di sini |
+| `js/hud.js` | Semua gambar di layar; warna ada di baris atas |
+| `vendor/` | MediaPipe Tasks Vision 1.5.0 dan model (Apache 2.0), font Chakra Petch (OFL) |
