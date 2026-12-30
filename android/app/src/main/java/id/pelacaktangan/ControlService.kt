@@ -23,6 +23,7 @@ class ControlService : AccessibilityService() {
     private val wm by lazy { getSystemService(WindowManager::class.java) }
     private var mini: MiniView? = null
     private var cursor: CursorView? = null
+    private val dragger = Dragger({ g, cb -> dispatchGesture(g, cb, null) }, { screen() })
     private lateinit var miniParams: LayoutParams
 
     override fun onServiceConnected() { instance = this; if (TrackerService.running) showOverlay() }
@@ -65,7 +66,11 @@ class ControlService : AccessibilityService() {
         super.onConfigurationChanged(newConfig); mini?.post { moveMini(0f, 0f) }
     }
 
+    /** Lepaskan benda yang sedang dibawa, misalnya saat asisten dijeda atau kamera berhenti. */
+    fun dropGrab() = dragger.end()
+
     fun hideOverlay() {
+        dropGrab()
         mini?.let { wm.removeView(it) }; cursor?.let { wm.removeView(it) }
         mini = null; cursor = null
     }
@@ -75,7 +80,7 @@ class ControlService : AccessibilityService() {
         val c = cursor ?: return
         if (!e.cursorVisible) { c.visibility = View.GONE; return }
         val size = screen()
-        c.show(e.cursorX * size.x, e.cursorY * size.y, e.pinchStart?.let { PointF(it.first * size.x, it.second * size.y) }, e.hold)
+        c.show(e.cursorX * size.x, e.cursorY * size.y, e.pinchStart?.let { PointF(it.first * size.x, it.second * size.y) }, e.grabbing, e.hold)
     }
 
     @Suppress("DEPRECATION")
@@ -86,7 +91,9 @@ class ControlService : AccessibilityService() {
         val s = screen(); val w = s.x.toFloat(); val h = s.y.toFloat()
         when (cmd) {
             is Command.Tap -> stroke(cmd.x * w, cmd.y * h, ms = 60)
-            is Command.LongPress -> stroke(cmd.x * w, cmd.y * h, ms = 700)
+            is Command.GrabStart -> dragger.start(cmd.x * w, cmd.y * h)
+            is Command.GrabMove -> dragger.move(cmd.x * w, cmd.y * h)
+            is Command.GrabEnd -> dragger.end(cmd.x * w, cmd.y * h)
             is Command.Swipe -> stroke(cmd.x1 * w, cmd.y1 * h, cmd.x2 * w, cmd.y2 * h, cmd.ms)
             is Command.Slide -> if (cmd.next) stroke(w * .8f, h * .5f, w * .2f, h * .5f, 200) else stroke(w * .2f, h * .5f, w * .8f, h * .5f, 200)
             Command.Back -> performGlobalAction(GLOBAL_ACTION_BACK)

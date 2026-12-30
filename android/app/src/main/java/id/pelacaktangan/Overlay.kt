@@ -113,21 +113,21 @@ class CursorView(context: Context) : View(context) {
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val loc = IntArray(2)
-    private var x = -1f; private var y = -1f; private var from: PointF? = null; private var hold = 0f
+    private var x = -1f; private var y = -1f; private var from: PointF? = null; private var hold = 0f; private var grab = false
 
     /** Koordinat layar penuh, dalam piksel. */
-    fun show(x: Float, y: Float, from: PointF?, hold: Float) {
-        this.x = x; this.y = y; this.from = from; this.hold = hold
+    fun show(x: Float, y: Float, from: PointF?, grab: Boolean, hold: Float) {
+        this.grab = grab; this.x = x; this.y = y; this.from = from; this.hold = hold
         visibility = VISIBLE; invalidate()
     }
 
     override fun onDraw(c: Canvas) {
         getLocationOnScreen(loc)
         c.translate(-loc[0].toFloat(), -loc[1].toFloat())
-        val color = if (from != null) GOLD else CYAN
+        val color = if (from != null || grab) GOLD else CYAN
         paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND
         from?.let { paint.color = GOLD; paint.alpha = 150; paint.strokeWidth = 3 * d; c.drawLine(it.x, it.y, x, y, paint) }
-        val r = (if (from != null) 11 else 17) * d
+        val r = (if (grab) 24 else if (from != null) 11 else 17) * d
         // Tepi gelap agar terlihat di latar terang maupun gelap.
         paint.color = 0x99000000.toInt(); paint.strokeWidth = 5 * d; c.drawCircle(x, y, r, paint)
         paint.color = color; paint.strokeWidth = 2.5f * d; c.drawCircle(x, y, r, paint)

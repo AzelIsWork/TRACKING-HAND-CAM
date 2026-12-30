@@ -17,8 +17,9 @@ class Hand(val gesture: Gesture, val pinching: Boolean, val indexUp: Boolean, va
 
 /** Aturan gestur, sama dengan js/gestures.js di versi web. */
 object Gestures {
-    private const val PINCH_ON = 0.25f
-    private const val PINCH_OFF = 0.36f
+    private const val PINCH_TOUCH = 0.25f // pasti bersentuhan
+    private const val PINCH_ON = 0.38f    // hampir bersentuhan, asalkan telunjuk menekuk
+    private const val PINCH_OFF = 0.52f
 
     private fun dist(a: P, b: P): Float {
         val x = a.x - b.x; val y = a.y - b.y; val z = a.z - b.z
@@ -41,8 +42,10 @@ object Gestures {
         val t = bend(w[2], w[3], w[4]) < 40 &&
             dist(w[4], w[17]) > dist(w[3], w[17]) * 1.05f && dist(w[4], w[5]) > palm * 0.42f
         val gap = dist(w[4], w[8]) / palm
-        val indexOut = dist(w[8], w[0]) > palm * 1.12f
-        val pinching = indexOut && gap < (if (wasPinching) PINCH_OFF else PINCH_ON)
+        // Saat mengepal, jempol juga dekat telunjuk. Bedanya, ujung telunjuk terlipat ke pangkalnya.
+        val indexOut = dist(w[8], w[5]) > palm * 0.33f
+        val bent = bend(w[5], w[6], w[7]) > 15
+        val pinching = indexOut && gap < (if (wasPinching) PINCH_OFF else if (bent) PINCH_ON else PINCH_TOUCH)
         val count = listOf(t, i, m, r, p).count { it }
 
         val g = when {

@@ -14,8 +14,9 @@ function bend(a, b, c) {
 }
 
 // Batas cubit dibuat dua tingkat supaya status tidak berkedip di ambang batas.
-const PINCH_ON = 0.25;
-const PINCH_OFF = 0.36;
+const PINCH_TOUCH = 0.25; // pasti bersentuhan
+const PINCH_ON = 0.38;    // hampir bersentuhan, asalkan telunjuk menekuk
+const PINCH_OFF = 0.52;
 
 /**
  * @param {{x,y,z}[]} w  titik tangan dalam meter (worldLandmarks)
@@ -36,9 +37,10 @@ export function readHand(w, wasPinching = false) {
     && dist(w[4], w[5]) > palm * 0.42;
 
   const gap = dist(w[4], w[8]) / palm;
-  // Saat mengepal, jempol juga dekat telunjuk. Bedanya, ujung telunjuk masuk ke telapak.
-  const indexOut = dist(w[8], w[0]) > palm * 1.12;
-  const pinching = indexOut && gap < (wasPinching ? PINCH_OFF : PINCH_ON);
+  // Saat mengepal, jempol juga dekat telunjuk. Bedanya, ujung telunjuk terlipat ke pangkalnya.
+  const indexOut = dist(w[8], w[5]) > palm * 0.33;
+  const bent = bend(w[5], w[6], w[7]) > 15;
+  const pinching = indexOut && gap < (wasPinching ? PINCH_OFF : bent ? PINCH_ON : PINCH_TOUCH);
 
   const up = [thumb, ...fingers];
   const count = up.filter(Boolean).length;

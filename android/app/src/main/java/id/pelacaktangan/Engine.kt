@@ -8,7 +8,10 @@ enum class Mode(val label: String) { CURSOR("Kursor"), MEDIA("Media"), SLIDES("P
 
 sealed interface Command {
     data class Tap(val x: Float, val y: Float) : Command
-    data class LongPress(val x: Float, val y: Float) : Command
+    /** Mengambil benda di layar: jari ditempel, dibawa, lalu dilepas. */
+    data class GrabStart(val x: Float, val y: Float) : Command
+    data class GrabMove(val x: Float, val y: Float) : Command
+    data class GrabEnd(val x: Float, val y: Float) : Command
     data class Swipe(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val ms: Long) : Command
     data object Back : Command
     data object Home : Command
@@ -47,7 +50,16 @@ class Engine {
     private var lastSeen = -1L
     private var pinchAt = 0L
     private var pinchDead = false
-    private var okSeen = false
+    /** Sedang membawa benda. */
+    var grabbing = false; private set
+    /** Lebar : tinggi gambar kamera. */
+    var aspect = .75f
+    private var tapAt = -1000L
+    private var openAt = 0L      // terakhir kali tangan tidak menggenggam
+    private var aimAt = -10000L  // terakhir kali membidik dengan telunjuk atau tangan terbuka
+    private var fistAt = 0L
+    private var offX = 0f        // selisih kursor dengan tangan selama membawa
+    private var offY = 0f
     private val swing = Swing()
     private var palmX = 0f
     private var palmY = 0f
@@ -56,12 +68,12 @@ class Engine {
 
     fun setActive(on: Boolean) {
         active = on
-        cancelPinch(); fired = true; hold = 0f
+        cancelPinch(); fired = true; hold = 0f; grabbing = false
     }
 
     /** Dipanggil saat kamera berhenti: perintah tidak boleh menggantung. */
     fun reset() {
-        gesture = null; candidate = null; hold = 0f; lastSeen = -1; cancelPinch(); fx.clear(); fy.clear()
+        gesture = null; candidate = null; hold = 0f; grabbing = false; fistAt = 0; lastSeen = -1; cancelPinch(); fx.clear(); fy.clear()
         // Swing tidak dihapus: tangan sering tak terbaca di tengah kibasan. Catatannya kedaluwarsa sendiri.
     }
 
@@ -69,8 +81,10 @@ class Engine {
     fun update(now: Long, hand: Hand?, px: Float, py: Float): List<Command> {
         if (hand == null) {
             // Tangan hilang sekejap masih dimaafkan; lebih lama berarti batal.
-            if (lastSeen >= 0 && now - lastSeen > LOST_MS) reset()
-            return emptyList()
+            if (lastSeen < 0 || now - lastSeen <= if (grabbing) GRAB_LOST_MS else LOST_MS) return emptyList()
+            val drop = if (grabbing) listOf(Command.GrabEnd(cursorX, cursorY)) else emptyList()
+            reset()
+            return drop
         }
         lastSeen = now
         val out = mutableListOf<Command>()
@@ -79,10 +93,18 @@ class Engine {
         if (candidate != gesture && (gesture == null || now - candidateAt >= STABLE_MS)) {
             gesture = candidate; since = candidateAt; fired = false; lastRepeat = 0
         }
+        if (grabbing) { carry(now, hand, px, py, out); return out }
+
         // Kibasan diperiksa lebih dulu, sebelum telapak dianggap sedang ditahan.
-        if (swing.up(now, px, py, hand.open) && active) {
+        val dir = swing.next(now, px * minOf(1f, aspect), py * minOf(1f, 1 / aspect), hand.open)
+        if (dir != null && active) {
             cancelPinch(hand.pinching); fired = true; hold = 0f
-            out += Command.Swipe(.5f, .72f, .5f, .28f, 220)
+            out += when (dir) {
+                Dir.UP -> Command.Swipe(.5f, .72f, .5f, .28f, 220)
+                Dir.DOWN -> Command.Swipe(.5f, .28f, .5f, .72f, 220)
+                Dir.LEFT -> Command.Swipe(.82f, .5f, .18f, .5f, 220)
+                Dir.RIGHT -> Command.Swipe(.18f, .5f, .82f, .5f, 220)
+            }
             return out
         }
         // Telapak harus diam: kalau bergeser, hitungan tahannya mulai lagi.
@@ -116,37 +138,78 @@ class Engine {
         }
 
         if (mode == Mode.CURSOR) cursor(now, hand, px, py, out) else cancelPinch(hand.pinching)
-        if (hand.pinching && mode == Mode.CURSOR) return out
+        if ((hand.pinching || grabbing) && mode == Mode.CURSOR) return out
 
         discrete(now, held, out)
         return out
     }
 
+    // Bagian tengah pandangan kamera dipetakan ke seluruh layar,
+    // supaya tepi layar terjangkau tanpa tangan keluar dari gambar.
+    private fun toX(px: Float) = (px - AREA_X) / (1 - 2 * AREA_X)
+    private fun toY(py: Float) = (py - AREA_Y) / (1 - 2 * AREA_Y)
+
     private fun cursor(now: Long, hand: Hand, px: Float, py: Float, out: MutableList<Command>) {
         if (hand.indexUp || hand.pinching) {
-            // Bagian tengah pandangan kamera dipetakan ke seluruh layar,
-            // supaya tepi layar terjangkau tanpa tangan keluar dari gambar.
-            cursorX = fx.next(((px - AREA_X) / (1 - 2 * AREA_X)).coerceIn(0f, 1f), now)
-            cursorY = fy.next(((py - AREA_Y) / (1 - 2 * AREA_Y)).coerceIn(0f, 1f), now)
+            cursorX = fx.next(toX(px).coerceIn(0f, 1f), now)
+            cursorY = fy.next(toY(py).coerceIn(0f, 1f), now)
         }
+
+        // Mengambil dengan mengepal: harus membidik dulu, supaya kepalan biasa tidak terhitung.
+        if (hand.gesture == Gesture.FIST) {
+            if (fistAt == 0L) fistAt = now
+            if (fistAt - aimAt <= AIM_MS && now - fistAt >= FIST_MS) return grab(now, px, py, out)
+        } else {
+            fistAt = 0
+            if (hand.indexUp || hand.open) aimAt = now
+        }
+
         val start = pinchStart
         if (hand.pinching) {
-            if (start == null && !pinchDead) { pinchStart = cursorX to cursorY; pinchAt = now; okSeen = false }
-            if (hand.gesture == Gesture.OK) okSeen = true
+            // Jeda singkat setelah ketukan: satu frame salah baca tidak boleh jadi ketuk dua kali.
+            if (start == null) { if (!pinchDead && now - tapAt >= RETAP_MS) { pinchStart = cursorX to cursorY; pinchAt = now }; return }
+            val moved = hypot(cursorX - start.first, cursorY - start.second)
+            // Oke yang ditahan artinya ganti mode, jadi tidak dianggap mengambil.
+            if (hand.gesture != Gesture.OK && moved <= MOVE_MIN && now - pinchAt >= GRAB_MS) {
+                cursorX = start.first; cursorY = start.second
+                grab(now, px, py, out)
+            }
         } else {
             pinchDead = false
             if (start != null) {
                 val ms = now - pinchAt
                 val moved = hypot(cursorX - start.first, cursorY - start.second)
-                when {
-                    moved > MOVE_MIN -> out += Command.Swipe(start.first, start.second, cursorX, cursorY, ms.coerceIn(180, 600))
-                    ms < LONG_MS -> out += Command.Tap(start.first, start.second)
-                    // Oke yang dilepas sebelum waktunya bukan tekan lama.
-                    !okSeen -> out += Command.LongPress(start.first, start.second)
-                }
-                pinchStart = null
+                if (moved > MOVE_MIN) out += Command.Swipe(start.first, start.second, cursorX, cursorY, ms.coerceIn(180, 600))
+                else if (ms < GRAB_MS + 100) out += Command.Tap(start.first, start.second)
+                pinchStart = null; tapAt = now
             }
         }
+    }
+
+    private fun grab(now: Long, px: Float, py: Float, out: MutableList<Command>) {
+        grabbing = true; openAt = 0; hold = 0f
+        pinchStart = null
+        // Bentuk tangan berubah saat mengambil; benda tidak boleh ikut melompat.
+        offX = cursorX - toX(px); offY = cursorY - toY(py)
+        fx.clear(); fy.clear(); fx.next(cursorX, now); fy.next(cursorY, now)
+        out += Command.GrabStart(cursorX, cursorY)
+    }
+
+    private fun carry(now: Long, hand: Hand, px: Float, py: Float, out: MutableList<Command>) {
+        // Kepalan yang bergerak sering terbaca sebagai jempol, jadi itu tetap dihitung menggenggam.
+        val closed = hand.pinching || hand.gesture == Gesture.FIST || hand.gesture == Gesture.THUMB_UP || hand.gesture == Gesture.THUMB_DOWN
+        if (closed) {
+            openAt = 0
+            cursorX = fx.next((toX(px) + offX).coerceIn(0f, 1f), now)
+            cursorY = fy.next((toY(py) + offY).coerceIn(0f, 1f), now)
+            out += Command.GrabMove(cursorX, cursorY)
+            return
+        }
+        if (openAt == 0L) openAt = now
+        if (now - openAt < DROP_MS) return // satu frame salah baca tidak menjatuhkan benda
+        grabbing = false; fistAt = 0; pinchDead = false; tapAt = now; fired = true
+        swing.clear(); fx.clear(); fy.clear()
+        out += Command.GrabEnd(cursorX, cursorY)
     }
 
     private fun discrete(now: Long, held: Long, out: MutableList<Command>) {
@@ -192,43 +255,72 @@ class Engine {
         const val OPEN_MS = 700L
         const val REPEAT_MS = 350L
         const val LOST_MS = 350L
-        const val LONG_MS = 600L
+        const val GRAB_MS = 500L
+        const val GRAB_LOST_MS = 700L
+        const val FIST_MS = 250L
+        const val AIM_MS = 700L
+        const val DROP_MS = 150L
+        const val RETAP_MS = 200L
         const val MOVE_MIN = .06f
         const val AREA_X = .22f
         const val AREA_Y = .25f
     }
 }
 
+enum class Dir { UP, DOWN, LEFT, RIGHT;
+    val opposite get() = when (this) { UP -> DOWN; DOWN -> UP; LEFT -> RIGHT; RIGHT -> LEFT }
+}
+
 /**
- * Mengenali kibasan telapak ke atas: tangan diam sebentar, lalu naik cepat.
+ * Mengenali kibasan telapak: tangan diam sebentar, lalu bergerak cepat ke satu arah.
  * Syarat "diam dulu" membedakannya dari tangan yang baru diangkat ke depan kamera.
+ * Gerak balik ke posisi semula diabaikan, supaya layar tidak bergeser bolak-balik.
+ * Koordinat dalam satuan sisi terpanjang gambar.
  */
 class Swing {
     private class S(val t: Long, val x: Float, val y: Float, val open: Boolean, val rested: Boolean)
     private val past = ArrayDeque<S>()
+    private var last: Dir? = null
+    private var guardUntil = 0L
+    private var returned: Dir? = null
+    private var returnedAt = 0L
 
     fun clear() = past.clear()
 
-    fun up(now: Long, x: Float, y: Float, open: Boolean): Boolean {
+    fun next(now: Long, x: Float, y: Float, open: Boolean): Dir? {
         while (past.isNotEmpty() && now - past.first().t > WINDOW_MS) past.removeFirst()
         // Diam = tidak beranjak selama REST_MS terakhir.
         val base = past.lastOrNull { now - it.t >= REST_MS }
         val rested = base != null && past.all { it.t < base.t || hypot(it.x - x, it.y - y) < REST_MOVE }
         past.addLast(S(now, x, y, open, rested))
-        if (!open) return false
-        val hit = past.any { s ->
-            s.rested && s.open && s.y - y >= RISE && s.y - y > 1.3f * abs(s.x - x) * ASPECT
-        }
-        if (hit) clear()
-        return hit
+        if (!open) return null
+        val ready = past.any { it.rested && it.open }
+        val dir = past.firstNotNullOfOrNull { s -> if (s.open && s.rested == ready) direction(x - s.x, y - s.y) else null } ?: return null
+        // Posisi terbaru disimpan: di sinilah tangan mungkin mulai diam untuk kibasan berikutnya.
+        val here = past.removeLast(); past.clear(); past.addLast(here)
+        if (dir == last?.opposite && now < guardUntil) { last = null; returned = dir; returnedAt = now; return null }
+        if (!ready && dir == returned && now - returnedAt < TAIL_MS) return null // sisa gerak balik
+        last = dir
+        // Gerakan tanpa diam dulu tidak dihitung, tapi gerak baliknya tetap harus diabaikan.
+        guardUntil = now + if (ready) RETURN_MS else UNREADY_MS
+        return if (ready) dir else null
+    }
+
+    private fun direction(dx: Float, dy: Float): Dir? = when {
+        abs(dy) >= VERTICAL && abs(dy) > 1.3f * abs(dx) -> if (dy < 0) Dir.UP else Dir.DOWN
+        abs(dx) >= HORIZONTAL && abs(dx) > 1.3f * abs(dy) -> if (dx < 0) Dir.LEFT else Dir.RIGHT
+        else -> null
     }
 
     private companion object {
         const val WINDOW_MS = 750L
         const val REST_MS = 120L
         const val REST_MOVE = .06f
-        const val RISE = .28f
-        const val ASPECT = .75f // gambar kamera tegak 3:4
+        const val VERTICAL = .28f
+        const val HORIZONTAL = .22f
+        const val RETURN_MS = 2000L
+        const val UNREADY_MS = 1000L
+        const val TAIL_MS = 600L
     }
 }
 

@@ -40,7 +40,28 @@ class EngineTest {
         val s = (play(Gesture.PINCH, 700, .5f, .7f, .5f, .35f) + play(Gesture.POINT, 200, .5f, .35f)).single() as Command.Swipe
         assertTrue("$s", s.y1 - s.y2 > .3f)
     }
-    @Test fun stillPinchLongPresses() { wake(); play(Gesture.POINT, 500); assertTrue((play(Gesture.PINCH, 900) + play(Gesture.POINT, 200)).single() is Command.LongPress) }
+    @Test fun heldPinchGrabsCarriesAndDrops() {
+        wake(); play(Gesture.POINT, 1000, .4f, .4f)
+        val c = play(Gesture.PINCH, 800, .4f, .4f) + play(Gesture.PINCH, 1500, .4f, .4f, .6f, .6f) + play(Gesture.POINT, 400, .6f, .6f)
+        val a = c.first() as Command.GrabStart; val b = c.last() as Command.GrabEnd
+        assertTrue("$c", c.drop(1).dropLast(1).all { it is Command.GrabMove }); assertTrue("$a $b", b.x - a.x > .25f && b.y - a.y > .25f)
+        assertTrue(play(Gesture.POINT, 500, .6f, .6f).isEmpty())
+    }
+    @Test fun fistGrabsWhereAimedWithoutJumping() {
+        wake(); play(Gesture.POINT, 1000, .5f, .5f)
+        val c = play(Gesture.FIST, 500, .54f, .56f) // pangkal telunjuk bergeser saat mengepal
+        val a = c.first() as Command.GrabStart; assertEquals(.5f, a.x, .02f); assertEquals(.5f, a.y, .02f)
+        assertTrue("$c", c.drop(1).all { it is Command.GrabMove && kotlin.math.abs(it.x - .5f) < .02f })
+        // Salah baca sebagai jempol, dan hilang sekejap, tidak menjatuhkan benda.
+        assertTrue((play(Gesture.THUMB_UP, 500, .54f, .56f) + play(null, 400) + play(Gesture.OTHER, 100, .54f, .56f) + play(Gesture.FIST, 300, .54f, .56f)).all { it is Command.GrabMove })
+        assertTrue(play(Gesture.PALM, 1000, .54f, .56f).single() is Command.GrabEnd); assertTrue(e.active)
+    }
+    @Test fun fistWithoutAimingDoesNothing() { wake(); play(Gesture.OTHER, 1000); assertTrue(play(Gesture.FIST, 2000).isEmpty()) }
+    @Test fun lostHandDropsGrab() { wake(); play(Gesture.POINT, 500); play(Gesture.FIST, 500); assertTrue(play(null, 1200).single() is Command.GrabEnd); assertFalse(e.grabbing) }
+    @Test fun flickerAfterTapIsNotDoubleTap() {
+        wake(); play(Gesture.POINT, 500)
+        assertEquals(1, (play(Gesture.PINCH, 200) + play(Gesture.POINT, 100) + play(Gesture.PINCH, 100) + play(Gesture.POINT, 300)).size)
+    }
     @Test fun lostHandCancelsPinch() { wake(); play(Gesture.PINCH, 300); assertTrue((play(null, 600) + play(Gesture.POINT, 300)).isEmpty()) }
 
     @Test fun okCyclesModesWithoutTapping() {

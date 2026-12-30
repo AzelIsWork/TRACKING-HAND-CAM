@@ -34,6 +34,24 @@ class SwingTest {
     }
     @Test fun raisingHandIntoViewIsNotASwing() { val e = awake(); e.reset(); t += 1000; assertTrue((0..6).flatMap { e.feed(.95f - it * .1f) }.isEmpty()) }
     @Test fun slowRiseIsNotASwing() { val e = awake(); assertTrue((0..12).flatMap { e.feed(.7f - it * .03f) }.isEmpty()) }
-    @Test fun loweringIsNotASwing() { val e = awake(); repeat(4) { e.feed(.2f) }; assertTrue((0..5).flatMap { e.feed(.2f + it * .1f) }.isEmpty()) }
+
+    private fun Engine.path(x1: Float, y1: Float, x2: Float, y2: Float): List<Command> {
+        val out = mutableListOf<Command>()
+        repeat(4) { t += 100; out += update(t, Hand(Gesture.PALM, false, false), x1, y1) }
+        for (i in 1..4) { t += 100; out += update(t, Hand(Gesture.PALM, false, false), x1 + (x2 - x1) * i / 4, y1 + (y2 - y1) * i / 4) }
+        return out
+    }
+    @Test fun allDirectionsAndReturnIgnored() {
+        fun check(x: Float, y: Float, ok: (Command.Swipe) -> Boolean) {
+            val e = awake(); e.reset(); t += 1000
+            repeat(3) {
+                assertTrue("$x $y", ok(e.path(.5f, .5f, x, y).single() as Command.Swipe))
+                assertTrue("balik $x $y", e.path(x, y, .5f, .5f).isEmpty())
+            }
+        }
+        check(.5f, .1f) { it.y2 < it.y1 }; check(.5f, .9f) { it.y2 > it.y1 }
+        check(.1f, .5f) { it.x2 < it.x1 }; check(.9f, .5f) { it.x2 > it.x1 }
+    }
+    @Test fun diagonalIsIgnored() { val e = awake(); e.reset(); t += 1000; assertTrue(e.path(.3f, .3f, .7f, .6f).isEmpty()) }
     @Test fun pausedIgnoresSwing() { val e = Engine(); t = 0; repeat(4) { e.feed(.7f) }; assertTrue((0..4).flatMap { e.feed(.7f - it * .12f) }.isEmpty()) }
 }

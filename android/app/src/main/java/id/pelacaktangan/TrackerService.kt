@@ -55,7 +55,7 @@ class TrackerService : LifecycleService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_SCREEN_OFF) { provider?.unbindAll(); engine.setActive(false); engine.reset(); message("Dijeda") }
+            if (i.action == Intent.ACTION_SCREEN_OFF) { provider?.unbindAll(); ControlService.instance?.dropGrab(); engine.setActive(false); engine.reset(); message("Dijeda") }
             else if (!yielded) bind()
         }
     }
@@ -151,10 +151,11 @@ class TrackerService : LifecycleService() {
         if (stopped || yielded) return
         val out = ControlService.instance ?: return
         // Pangkal telunjuk dipakai untuk kursor karena tetap tenang saat mencubit.
+        engine.aspect = frame.width / frame.height.toFloat()
         val commands = engine.update(ts, hand, pts?.get(5)?.x ?: 0f, pts?.get(5)?.y ?: 0f)
-        for (c in commands) { if (c !is Command.Volume) buzz(c == Command.Changed); out.run(c) }
+        for (c in commands) { if (c !is Command.Volume && c !is Command.GrabMove) buzz(c == Command.Changed); out.run(c) }
         if (yielded) return
-        out.render(Snapshot(frame, pts, engine.active, engine.mode, engine.gesture?.label, engine.hold, hand?.pinching == true, fps, null), engine)
+        out.render(Snapshot(frame, pts, engine.active, engine.mode, if (engine.grabbing) "Membawa" else engine.gesture?.label, engine.hold, engine.grabbing || hand?.pinching == true, fps, null), engine)
     }
 
     private fun buzz(strong: Boolean) {
@@ -165,7 +166,7 @@ class TrackerService : LifecycleService() {
         ControlService.instance?.render(Snapshot(null, null, engine.active, engine.mode, null, 0f, false, 0, s), engine)
     }
 
-    fun onMiniTap() { if (yielded) resumeCamera() else { engine.setActive(!engine.active); buzz(true) } }
+    fun onMiniTap() { if (yielded) resumeCamera() else { ControlService.instance?.dropGrab(); engine.setActive(!engine.active); buzz(true) } }
 
     /* ---- Bergantian kamera dengan aplikasi kamera ---- */
     private val busy = mutableSetOf<String>()
@@ -183,7 +184,7 @@ class TrackerService : LifecycleService() {
     fun yieldCamera() {
         if (yielded) return
         yielded = true
-        provider?.unbindAll(); engine.reset(); message("Kamera dipakai")
+        provider?.unbindAll(); ControlService.instance?.dropGrab(); engine.reset(); message("Kamera dipakai")
         busy.clear(); sawBusy = false
         // Beri waktu kamera kita sendiri terlepas sebelum mulai memantau.
         main.postDelayed({
